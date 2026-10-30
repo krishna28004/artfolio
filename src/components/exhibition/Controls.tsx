@@ -23,6 +23,8 @@ import {
 export const WALK_SPEED = 3.5;
 export const SPRINT_SPEED = 5.8;
 export const BASE_EYE_HEIGHT = 1.65;
+const JUMP_VELOCITY = 5.5;
+const JUMP_GRAVITY = 16.5;
 const BOUNDARY = VISITOR_BOUNDS;
 const DEFAULT_SPAWN: [number, number, number] = [0, 1.65, 27];
 const MOVEMENT_KEYS = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
@@ -92,6 +94,10 @@ export function Controls({
   const mouseSensitivityRef = useRef(mouseSensitivity);
   const keys = useRef<Set<string>>(new Set());
   const velocity = useRef(new THREE.Vector3());
+  const jumpRequested = useRef(false);
+  const jumpVelocity = useRef(0);
+  const jumpOffset = useRef(0);
+  const isGrounded = useRef(true);
   const localPoseRef = useRef<PlayerPose | null>(null);
   const poseRef = playerPoseRef ?? localPoseRef;
   const spawnRef = useRef(initialPosition);
@@ -109,6 +115,7 @@ export function Controls({
     isModalOpenRef.current = isModalOpen;
     keys.current.clear();
     velocity.current.set(0, 0, 0);
+    jumpRequested.current = false;
     movementState.forward = movementState.backward = movementState.left = movementState.right = false;
     walkToTarget.active = false;
     resetAllTouchInput();
@@ -139,6 +146,7 @@ export function Controls({
     const clearInputs = () => {
       keys.current.clear();
       velocity.current.set(0, 0, 0);
+      jumpRequested.current = false;
       walkToTarget.active = false;
       movementState.forward = false;
       movementState.backward = false;
@@ -148,15 +156,23 @@ export function Controls({
     };
 
     const down = (e: KeyboardEvent) => {
+      const activeElement = document.activeElement as HTMLElement | null;
       // Ignore if modal is open or user is typing in an input or textarea
       if (
         isModalOpenRef.current ||
-        document.activeElement?.tagName === "INPUT" ||
-        document.activeElement?.tagName === "TEXTAREA" ||
-        document.activeElement?.tagName === "SELECT" ||
-        (document.activeElement as HTMLElement | null)?.isContentEditable
+        activeElement?.tagName === "INPUT" ||
+        activeElement?.tagName === "TEXTAREA" ||
+        activeElement?.tagName === "SELECT" ||
+        activeElement?.isContentEditable ||
+        (e.code === "Space" && activeElement?.matches("button, a[href], [role='button'], summary"))
       ) {
         return;
+      }
+
+      if (e.code === "Space") {
+        // Space is both the jump control and the browser's page-scroll key.
+        e.preventDefault();
+        if (!e.repeat) jumpRequested.current = true;
       }
 
       // Prevent accidental browser scrolling from movement keys only while active
@@ -457,6 +473,25 @@ export function Controls({
       }
     }
 
+    // --- Jump arc: vertical only, so normal gallery collision still applies ---
+    if (jumpRequested.current) {
+      if (isGrounded.current) {
+        jumpVelocity.current = JUMP_VELOCITY;
+        isGrounded.current = false;
+      }
+      // Consume each key press once; holding Space does not auto-bounce.
+      jumpRequested.current = false;
+    }
+    if (!isGrounded.current) {
+      jumpVelocity.current -= JUMP_GRAVITY * safeDelta;
+      jumpOffset.current += jumpVelocity.current * safeDelta;
+      if (jumpOffset.current <= 0) {
+        jumpOffset.current = 0;
+        jumpVelocity.current = 0;
+        isGrounded.current = true;
+      }
+    }
+
     // --- Double-click / tap walk-to logic with collision safety ---
     if (walkToTarget.active) {
       velocity.current.set(0, 0, 0);
@@ -492,7 +527,7 @@ export function Controls({
         }
       }
 
-      cam.position.y = THREE.MathUtils.damp(cam.position.y, BASE_EYE_HEIGHT, 5, safeDelta);
+      cam.position.y = BASE_EYE_HEIGHT + jumpOffset.current;
       rememberPose();
       return;
     }
@@ -570,10 +605,10 @@ export function Controls({
       const bobFreq = isSprinting ? 12.0 : 8.5;
       headBobTimer.current += safeDelta * bobFreq;
       const bobAmp = isSprinting ? 0.025 : 0.018; // Max 2.5cm vertical displacement
-      const targetBobY = BASE_EYE_HEIGHT + Math.sin(headBobTimer.current) * bobAmp;
+      const targetBobY = BASE_EYE_HEIGHT + jumpOffset.current + Math.sin(headBobTimer.current) * bobAmp;
       cam.position.y = THREE.MathUtils.damp(cam.position.y, targetBobY, 12, safeDelta);
     } else {
-      cam.position.y = THREE.MathUtils.damp(cam.position.y, BASE_EYE_HEIGHT, 8, safeDelta);
+      cam.position.y = THREE.MathUtils.damp(cam.position.y, BASE_EYE_HEIGHT + jumpOffset.current, 8, safeDelta);
     }
     rememberPose();
   });

@@ -436,7 +436,7 @@ export default function ExhibitionPage() {
                 </div>
               )}
               <div className="font-mono text-[10px] text-white/50 tracking-wider pointer-events-none">
-                WASD / Arrows to Walk · Shift to Sprint
+                WASD / Arrows to Walk · Space to Jump · Shift to Sprint
               </div>
             </div>
           )}
@@ -456,7 +456,7 @@ export default function ExhibitionPage() {
                 Desktop Controls
               </div>
               <div className="font-mono text-white text-[12px] sm:text-[13px] leading-relaxed">
-                Click gallery to look around · WASD / Arrows to walk · Double-click floor
+                Click gallery to look around · WASD / Arrows to walk · Space to jump · Double-click floor
               </div>
             </div>
             <div className="w-12 h-[1px] bg-white/10 mx-auto"></div>
