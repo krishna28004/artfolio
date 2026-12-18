@@ -177,6 +177,25 @@ for (const event of ["blur", "visibilitychange", "pointerlockchange"]) {
   });
 }
 
+test("stride phase pauses at walls and in midair", async () => {
+  const pose: { current: null | { phase: number; airborne: boolean } } = { current: null };
+  await render({ playerPoseRef: pose });
+  key("keydown", "KeyS");
+  tick(100);
+  const atWall = pose.current!.phase;
+  assert.ok(atWall > Math.PI);
+  tick(20);
+  assert.equal(pose.current!.phase, atWall);
+  key("keyup", "KeyS");
+  key("keydown", "KeyW");
+  key("keydown", "Space");
+  tick(12);
+  assert.equal(pose.current!.airborne, true);
+  assert.equal(pose.current!.phase, atWall);
+  tick(60);
+  assert.ok(pose.current!.phase > atWall);
+});
+
 test("controller replacement restores visit pose instead of spawning again", async () => {
   const pose = { current: null };
   await render({ playerPoseRef: pose, key: "first" });
@@ -451,4 +470,37 @@ test("desktop locked mouse-look clamps pitch, preserves position and restores ra
   await render(); tick(30);
   assert.deepEqual(camera.quaternion.toArray(), orientation);
   assert.ok(camera.position.distanceTo(before) < 1e-9);
+});
+
+test("tables block walking, support landing, and allow stepping back to the floor", async () => {
+  await render({ initialPosition: [6.3,1.65,21.7] });
+  key("keydown","KeyW");
+  tick(35);
+  assert.ok(camera.position.z > 20.9, "cannot walk through the entrance table");
+  key("keydown","Space");
+  tick(17);
+  key("keyup","KeyW");
+  key("keyup","Space");
+  tick(65);
+  assert.ok(Math.abs(camera.position.y-1.65-collision.TABLE_HEIGHT)<.03, "stable tabletop landing");
+  key("keydown","KeyS");
+  tick(55);
+  assert.ok(Math.abs(camera.position.y-1.65)<.03, "step down under gravity");
+  key("keyup","KeyS");
+});
+
+test("sprinting jumps across a rotated table at 20, 30 and 60 fps", async () => {
+  await render({ initialPosition: [6.3,1.65,10.4] });
+  for (const hz of [20,30,60]) {
+    camera.position.set(6.3,1.65,10.4);
+    key("keydown","ShiftLeft");
+    key("keydown","KeyW");
+    key("keydown","Space");
+    tick(hz,1/hz);
+    assert.ok(camera.position.z < 7.45, "cleared long side at "+hz);
+    key("keyup","KeyW");
+    key("keyup","ShiftLeft");
+    key("keyup","Space");
+    tick(hz,1/hz);
+  }
 });

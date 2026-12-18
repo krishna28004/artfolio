@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useMemo, Suspense } from "react";
+import React, { useMemo, useRef, useState, Suspense } from "react";
 import { useTexture } from "@react-three/drei";
-import { useThree } from "@react-three/fiber";
+import { AssetBoundary } from "./AssetBoundary";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { calculateFrameDimensions, FrameDimensions } from "@/features/artwork/utils/exhibition-validation";
 
 export interface ArtworkFrameProps {
+  hd?: boolean;
   id?: string;
   title?: string;
   url: string;
@@ -32,6 +34,10 @@ function ArtworkFrameFallback({
         <meshStandardMaterial color="#111111" roughness={0.9} />
       </mesh>
 
+      <mesh position={[0, 0, .0255]}>
+        <planeGeometry args={[matWidth + .021, matHeight + .021]} />
+        <meshStandardMaterial color="#c7a46a" metalness={.28} roughness={.45} />
+      </mesh>
       {/* Inner White Matting */}
       <mesh position={[0, 0, 0.026]}>
         <planeGeometry args={[matWidth, matHeight]} />
@@ -69,15 +75,20 @@ function ArtworkFrameContent({
     const img = texture?.image as { width?: number; height?: number } | undefined;
     return calculateFrameDimensions(img?.width, img?.height, 1.6, 0.10, 0.04);
   }, [texture]);
+  const { matWidth, matHeight } = dims;
 
   return (
     <>
       {/* Outer Wooden Frame (Sized accurately to image aspect ratio) */}
       <mesh position={[0, 0, 0]}>
         <boxGeometry args={[dims.frameWidth, dims.frameHeight, 0.05]} />
-        <meshStandardMaterial color="#111111" roughness={0.9} metalness={0.05} />
+        <meshStandardMaterial color="#37251c" roughness={0.55} metalness={0.13} />
       </mesh>
 
+      <mesh position={[0, 0, .0255]}>
+        <planeGeometry args={[matWidth + .021, matHeight + .021]} />
+        <meshStandardMaterial color="#c7a46a" metalness={.28} roughness={.45} />
+      </mesh>
       {/* Inner White Matting */}
       <mesh position={[0, 0, 0.026]}>
         <planeGeometry args={[dims.matWidth, dims.matHeight]} />
@@ -87,11 +98,7 @@ function ArtworkFrameContent({
       {/* Canvas Artwork with Original Aspect Ratio */}
       <mesh position={[0, 0, 0.028]}>
         <planeGeometry args={[dims.artWidth, dims.artHeight]} />
-        <meshStandardMaterial
-          map={texture}
-          roughness={0.35}
-          metalness={0.05}
-        />
+        <meshBasicMaterial map={texture} toneMapped={false} />
       </mesh>
     </>
   );
@@ -99,14 +106,25 @@ function ArtworkFrameContent({
 
 export function ArtworkFrame({
   url,
+  hd = false,
   position,
   rotation = [0, 0, 0],
   scale = [1, 1, 1],
   onSelect,
 }: ArtworkFrameProps) {
   const { gl } = useThree();
+  const [nearby, setNearby] = useState(false);
+  const lastCheck = useRef(-1);
+  useFrame(({ camera, clock }) => {
+    if (nearby || clock.elapsedTime - lastCheck.current < 0.4) return;
+    lastCheck.current = clock.elapsedTime;
+    const dx = camera.position.x - position[0];
+    const dz = camera.position.z - position[2];
+    const radius = hd ? 28 : 19;
+    if (dx * dx + dz * dz < radius * radius) setNearby(true);
+  });
   const maxAnisotropy = useMemo(
-    () => Math.min(gl.capabilities.getMaxAnisotropy(), 16),
+    () => Math.min(gl.capabilities.getMaxAnisotropy(), 8),
     [gl]
   );
 
@@ -143,9 +161,13 @@ export function ArtworkFrame({
       onPointerOver={onSelect ? handlePointerOver : undefined}
       onPointerOut={onSelect ? handlePointerOut : undefined}
     >
-      <Suspense fallback={<ArtworkFrameFallback />}>
-        <ArtworkFrameContent url={url} maxAnisotropy={maxAnisotropy} />
-      </Suspense>
+      {nearby ? (
+        <AssetBoundary key={url} fallback={<ArtworkFrameFallback />}>
+          <Suspense fallback={<ArtworkFrameFallback />}>
+            <ArtworkFrameContent url={url} maxAnisotropy={maxAnisotropy} />
+          </Suspense>
+        </AssetBoundary>
+      ) : <ArtworkFrameFallback />}
     </group>
   );
 }

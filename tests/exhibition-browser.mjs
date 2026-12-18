@@ -11,7 +11,7 @@ const browserPath = process.env.CHROME_PATH || [
   "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
 ].find(existsSync);
 assert.ok(browserPath, "Set CHROME_PATH to an installed Chromium browser");
-const port = 9225;
+const port = Number(process.env.EXHIBITION_DEBUG_PORT || 9225);
 const profile = mkdtempSync(path.join(tmpdir(), "artfolio-movement-browser-"));
 const browser = spawn(browserPath, [
   "--headless=new", "--no-first-run", "--no-default-browser-check",
@@ -23,6 +23,7 @@ let socket;
 const requests = new Map();
 let nextId = 0;
 const exceptions = [];
+let visitorRequests = 0;
 const consoleErrors = [];
 const networkFailures = [];
 async function until(check, label, timeout = 30000) {
@@ -61,7 +62,9 @@ const inspect = `(() => {
     const store = root.current.stateNode?.containerInfo;
     if (store?.getState) {
       const state = store.getState();
-      if (state.viewport.dpr !== 0.35) state.setDpr(0.35);
+      window.__galleryScene = state.scene;
+      window.__galleryRenderer = state.gl;
+      if (!${process.argv.includes("--hd")} && state.viewport.dpr !== 0.35) state.setDpr(0.35);
     }
     const stack = [root.current];
     while (stack.length) {
@@ -103,12 +106,13 @@ async function click(selector) {
 try {
   await until(async () => {
     try { return (await fetch(`http://127.0.0.1:${port}/json/version`)).ok; } catch { return false; }
-  }, "Chrome debugging endpoint");
+  }, "Chrome debugging endpoint", 60000);
   const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json();
   socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve) => socket.addEventListener("open", resolve, { once: true }));
   socket.addEventListener("message", (event) => {
     const data = JSON.parse(event.data);
+    if (data.method === "Network.requestWillBeSent" && data.params.request.url.includes("/models/exhibition/")) visitorRequests++;
     if (data.id) {
       const request = requests.get(data.id);
       requests.delete(data.id);
@@ -125,9 +129,17 @@ try {
     requests.clear();
   });
   await send("Runtime.enable"); await send("Page.enable"); await send("Network.enable");
-  await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
-  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await send("Emulation.setDeviceMetricsOverride", { width: process.argv.includes("--hd") ? 960 : 1280, height: process.argv.includes("--hd") ? 600 : 800, deviceScaleFactor: 1, mobile: false });
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: process.argv.includes("--player") ? "no-preference" : "reduce" }] });
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    window.__steps = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function(...args) {
+      const result = start.apply(this, args);
+      if (this.context.state === 'running' && this.buffer?.getChannelData(0).some(x => Math.abs(x) > .01))
+        window.__steps.push(this.playbackRate.value);
+      return result;
+    };
     // Headless Chrome has no physical mouse. Emulate its desktop media query
     // only while touch emulation is off; never fake API results or lock state.
     const nativeMatchMedia = window.matchMedia.bind(window);
@@ -139,6 +151,11 @@ try {
       return media;
     };
     window.__movementRoots = new Set();
+    window.__galleryLoads = [];
+    new MutationObserver(() => {
+      const loading = document.querySelector('[role=status] .motion-safe\\\\:animate-spin');
+      if (loading) window.__galleryLoads.push(loading.parentElement.innerText);
+    }).observe(document, { childList:true, subtree:true });
     window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
       supportsFiber: true, renderers: new Map(),
       inject(renderer) { const id=this.renderers.size+1; this.renderers.set(id,renderer); return id; },
@@ -146,12 +163,148 @@ try {
       onCommitFiberUnmount() {}, onPostCommitFiberRoot() {}
     };
   ` });
-  await send("Page.navigate", { url: `${process.env.EXHIBITION_URL || "http://localhost:3000"}/exhibition` });
-  await until(pose, "live R3F controller", 90000);
+  const origin = process.env.EXHIBITION_URL || "http://localhost:3000";
+  const fixture = process.argv.includes("--fixture");
+  const light = process.argv.includes("--light");
+  if (fixture) {
+    assert.ok(["localhost", "127.0.0.1"].includes(new URL(origin).hostname));
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: `
+      const nativeFetch = window.fetch.bind(window);
+      window.fetch = (url, options) => url === "/api/artworks?exhibition=1"
+        ? Promise.resolve(Response.json({success:true, schema:"publication", data:[
+          {id:"west", title:"West", imageUrl:"/featured-artwork.png", thumbnailUrl:"/images/exhibition/floor-wood.jpg", position3D:[-7.92,1.65,23], rotation3D:[0,Math.PI/2,0]},
+          {id:"east", title:"East", imageUrl:"/featured-artwork.png", position3D:[9.92,1.65,6], rotation3D:[0,-Math.PI/2,0]},
+          {id:"north", title:"North", imageUrl:"/featured-artwork.png", position3D:[0,1.8,-35.85]},
+          {id:"monsoon-child", title:"Monsoon Child", imageUrl:"/images/artworks/exhibition/monsoon-child.jpg", wallIdentifier:"west-gallery-1", position3D:[-25.85,1.6,3], rotation3D:[0,Math.PI/2,0]},
+          {id:"chrome-elegy", title:"Chrome Elegy", imageUrl:"/images/artworks/exhibition/chrome-elegy.jpg", wallIdentifier:"east-wing-2", position3D:[25.85,1.6,11], rotation3D:[0,-Math.PI/2,0]}
+        ]})) : nativeFetch(url, options);
+    ` });
+  }
+  await send("Page.navigate", { url: `${origin}/exhibition` });
+  await until(() => evaluate("document.body?.innerText.toLowerCase().includes('enter exhibition')"), "gallery welcome", 90000);
+  assert.equal(await evaluate("!!document.querySelector('canvas')"), false);
+  await evaluate(`(() => {
+    const quality = document.querySelector('input[type=checkbox]');
+    if (quality.checked !== ${light}) quality.click();
+  })()`);
   await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Enter Exhibition'))?.click()`);
+  await until(pose, "live R3F controller", 90000);
   const initial = await pose();
   assert.deepEqual(initial.position, [0, 1.65, 27]);
-  if (process.argv.includes("--desktop-lifecycle")) {
+  await until(() => evaluate("!document.body.innerText.includes('Opening the gallery')"), "first frame", 90000);
+  if (process.argv.includes("--hd")) {
+    await evaluate("document.querySelector('[aria-label=\"HD graphics\"]').click()");
+    await until(() => evaluate("__galleryRenderer.getPixelRatio() >= 1.34"), "HD enabled");
+    await evaluate("__movementCamera.position.set(-20,1.65,3); __movementCamera.lookAt(-25.85,1.6,3)");
+    await until(() => evaluate(`(() => {
+      let ready = false;
+      __galleryScene.traverse(m => {
+        const map = m.material?.map;
+        if (map?.image?.src?.includes("monsoon-child") && map.anisotropy >= Math.min(8,__galleryRenderer.capabilities.getMaxAnisotropy())) ready = true;
+      });
+      return ready;
+    })()`), "filtered sketch");
+    const {data} = await send("Page.captureScreenshot");
+    writeFileSync(path.join(profile, "hd.png"), Buffer.from(data, "base64"));
+    assert.ok(await evaluate(`[...document.querySelectorAll("p")].find(p=>p.textContent.includes("tap the floor")).getBoundingClientRect().top > innerHeight * .7`), "hint stays below artwork");
+    console.log("PASS HD", await evaluate("__galleryRenderer.domElement.width"));
+    await evaluate("__movementCamera.position.set(-3,1.65,11); __movementCamera.lookAt(-3,1.65,0)");
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Third person').click()");
+    const avatar = "__galleryScene.getObjectByName('gallery-player')";
+    await until(() => evaluate(avatar + "?.visible"), "third person inspection", 90000);
+    const checks = await evaluate(`(() => {
+      let hands = [0,0], errors = 0, floors = 0;
+      const names = [];
+      __galleryScene.traverse(m => {
+        if (m.material?.name === 'salon-walnut') floors++;
+        if (m.isSkinnedMesh) names.push(m.material.name);
+        if (!m.isSkinnedMesh || !m.material.name.startsWith('man skin')) return;
+        const {position:p,skinWeight:w,skinIndex:j} = m.geometry.attributes;
+        for (let i=0; i<p.count; i++) {
+          if (p.getY(i)<.7 || p.getY(i)>1) continue;
+          const side = Number(p.getX(i)>0);
+          hands[side]++;
+          if (w.getW(i)!==1 || j.getW(i)!==(side ? 10 : 5)) errors++;
+        }
+      });
+      return {hands,errors,floors,names};
+    })()`);
+    console.log("Main floor and hand bindings",checks);
+    assert.ok(checks.hands.every(count=>count>100));
+    assert.equal(checks.errors,0);
+    assert.equal(checks.floors,1);
+    await key("KeyD",true);
+    try {
+      await until(() => evaluate(avatar + ".position.x > -1.6"), "side-on walking");
+      const shot = await send("Page.captureScreenshot");
+      writeFileSync(path.join(profile,"walk.png"),Buffer.from(shot.data,"base64"));
+    } finally { await key("KeyD",false); }
+  } else if (process.argv.includes("--profile")) {
+    for (const [name,x,z] of [["entry",0,27],["main",0,14],["west",-18,12],["east",18,19],["passage",0,-8],["sanctuary",0,-20]]) {
+      const stats = await evaluate(`(async()=>{
+        const c=__movementCamera;
+        c.position.set(${x},1.65,${z}); c.lookAt(${x},1.92,${z}-8);
+        for(let i=0;i<5;i++) await new Promise(requestAnimationFrame);
+        const {calls,triangles}=__galleryRenderer.info.render;
+        return {calls,triangles};
+      })()`);
+      console.log(name, stats);
+      const { data } = await send("Page.captureScreenshot");
+      writeFileSync(path.join(profile,name+".png"),Buffer.from(data,"base64"));
+    }
+  } else if (process.argv.includes("--player")) {
+    assert.ok(await evaluate("window.__galleryLoads.some(text=>text.includes('Opening the gallery'))"), "circular loader appears during scene initialization");
+    const view = async label => evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)})?.click()`);
+    await view("Third person");
+    await until(() => evaluate("!!window.__galleryScene.getObjectByName('gallery-player')?.visible"), "player loaded", 90000);
+    const player = "window.__galleryScene.getObjectByName('gallery-player')";
+    await until(() => evaluate("__movementCamera.position.z > 29"), "follow camera");
+    assert.ok((await pose()).position[2] < 29.85);
+    const capture = async name => {
+      const { data } = await send("Page.captureScreenshot");
+      writeFileSync(path.join(profile, name + ".png"), Buffer.from(data, "base64"));
+    };
+    await until(() => evaluate("__movementCamera.position.z > 29.36"), "settled camera");
+    await capture("arrival");
+    await hold(["KeyW"], () => evaluate(player + ".position.z < 25"), "forward travel");
+    assert.ok(await evaluate(player + ".children[0].children.find(m => m.isSkinnedMesh).skeleton.bones.some(b => Math.abs(b.rotation.x) > .18)"), "bones animate during travel");
+    assert.ok(await evaluate("__steps.length > 0"), "running Web Audio footstep");
+    await key("Space",true);
+    await key("Space",false);
+    await until(() => evaluate(player + ".children[0].position.y > .28"), "jump");
+    await capture("jump");
+    await until(() => evaluate(player + ".children[0].position.y < .03"), "landing");
+    assert.ok(await evaluate("__steps.some(rate => rate < .9)"), "landing impact");
+    await evaluate("document.querySelector('[aria-label=Footsteps]').click()");
+    const muted = await evaluate("__steps.length");
+    await hold(["KeyS"], () => evaluate(player + ".position.z > 29.4"), "return to wall");
+    assert.ok((await pose()).position[2] < 29.9);
+    assert.equal(await evaluate("__steps.length"), muted, "muted walk");
+    await view("First person");
+    await until(() => evaluate("!"+player), "return to first person");
+    console.log("PASS avatar travel, jump, landing, camera clearance, view toggle");
+  } else if (process.argv.includes("--visitors")) {
+    for (const [side, x, z] of [["east", 22.7, 12.5], ["sanctuary", 3.2, -32.5]]) {
+      await evaluate(`__movementCamera.position.set(${x - Math.sign(x) * 2.5},1.65,${z-1.7}); __movementCamera.lookAt(${x + Math.sign(x) * 0.7},1.20,${z-0.7})`);
+      await until(() => evaluate(`(() => {
+        let visible = false;
+        window.__galleryScene?.traverseVisible(object => {
+          if (object.isMesh && object.geometry.attributes.position.count > 1000 &&
+            Math.abs(object.matrixWorld.elements[12] - ${x}) < 1) visible = true;
+        });
+        return visible;
+      })()`), side + " visitor mesh", 120000);
+      await sleep(1000);
+      const { data } = await send("Page.captureScreenshot");
+      writeFileSync(path.join(profile, side + ".png"), Buffer.from(data, "base64"));
+      console.log("PASS rendered visitor", side);
+    }
+  } else if (light) {
+    await evaluate("window.__movementCamera.position.set(-19.8,1.65,4.5)");
+    await sleep(3000);
+    assert.equal(visitorRequests, 0, "Light mode must not start any visitor downloads");
+    console.log("PASS light mode skips nearby visitor models");
+  } else if (process.argv.includes("--desktop-lifecycle")) {
     await until(async () => evaluate("!!document.querySelector('[aria-label=\"Click to look around with mouse\"]')"), "explicit mouse-look control");
     await click('[aria-label="Click to look around with mouse"]');
     await sleep(1500);

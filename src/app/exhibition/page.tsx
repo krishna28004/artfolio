@@ -2,8 +2,9 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { Loader } from "@react-three/drei";
-import { GalleryScene, GalleryArtwork } from "@/components/exhibition/GalleryScene";
+import dynamic from "next/dynamic";
+import GalleryLoading, { LoadingRing } from "@/components/exhibition/GalleryLoading";
+import type { GalleryArtwork } from "@/components/exhibition/GalleryScene";
 import { ExhibitionErrorBoundary } from "@/components/exhibition/ExhibitionErrorBoundary";
 import { ArtworkDetailModal } from "@/components/exhibition/ArtworkDetailModal";
 import { MobileControls } from "@/components/exhibition/MobileControls";
@@ -13,7 +14,25 @@ import { isValid3DPosition } from "@/features/artwork/utils/exhibition-validatio
 import { safeRequestPointerLock } from "@/components/exhibition/controllers/pointer-lock-manager";
 import { isTouchCapable, isFinePointerOnly } from "@/components/exhibition/touch/touch-controller";
 
+const loadGallery = () => import("@/components/exhibition/GalleryScene").then(m => m.GalleryScene);
+const GalleryScene = dynamic(loadGallery, { ssr: false });
+
 export default function ExhibitionPage() {
+  const [hd, setHd] = useState(false);
+  const [sound, setSound] = useState(true);
+  const [light, setLight] = useState(false);
+  const [rendered, setRendered] = useState(false);
+  const [thirdPerson, setThirdPerson] = useState(false);
+  const [playerState, setPlayerState] = useState<"loading" | "ready" | "failed">("loading");
+  const playerReady = useCallback(() => setPlayerState("ready"), []);
+  const playerError = useCallback(() => {
+    setPlayerState("failed");
+    setThirdPerson(false);
+  }, []);
+  const toggleView = () => {
+    setPlayerState("loading");
+    setThirdPerson(!thirdPerson);
+  };
   const [entered, setEntered] = useState(false);
   const [showWalkHint, setShowWalkHint] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -50,6 +69,7 @@ export default function ExhibitionPage() {
   useEffect(() => {
     let isMounted = true;
     const controller = new AbortController();
+    const deadline = window.setTimeout(() => controller.abort(), 15000);
     fetch("/api/artworks?exhibition=1", { signal: controller.signal })
       .then(async (res) => {
         const data = await res.json();
@@ -65,17 +85,19 @@ export default function ExhibitionPage() {
             description: art.description, medium: art.medium, dimensions: art.dimensions,
             price: art.price, isAvailable: art.isAvailable,
             url: art.textureUrl || art.imageUrl,
+            previewUrl: art.thumbnailUrl,
             position: art.position3D as [number, number, number],
             rotation: art.rotation3D || [0, 0, 0],
             catalogPlacement: data.schema === "publication",
           }));
+        window.clearTimeout(deadline);
         setDbArtworks(formatted);
         setCatalogState(formatted.length ? "ready" : "empty");
       })
       .catch(() => {
         if (isMounted) { setDbArtworks([]); setCatalogState("error"); }
       });
-    return () => { isMounted = false; controller.abort(); };
+    return () => { isMounted = false; window.clearTimeout(deadline); controller.abort(); };
   }, [catalogAttempt]);
   const triggerWalkHint = useCallback(() => {
     setShowWalkHint(true);
@@ -86,17 +108,33 @@ export default function ExhibitionPage() {
   // Restore onboarded state from localStorage
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (typeof window !== "undefined" && localStorage.getItem("artfolio_onboarded")) {
+      const nav = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string }; deviceMemory?: number };
+      const automatic = Boolean(nav.connection?.saveData || ["slow-2g", "2g", "3g"].includes(nav.connection?.effectiveType ?? "") || (nav.deviceMemory ?? 8) <= 4);
+      let preference: string | null = null;
+      let returning = false;
+      try {
+        setSound(localStorage.getItem("artfolio_steps") !== "off");
+        preference = localStorage.getItem("artfolio_gallery_quality");
+        returning = Boolean(localStorage.getItem("artfolio_onboarded"));
+      } catch { /* Storage is optional. */ }
+      setLight(preference ? preference === "light" : automatic);
+      if (returning) {
         setEntered(true);
         triggerWalkHint();
       }
-    }, 100);
+    }, 0);
     return () => clearTimeout(timer);
   }, [triggerWalkHint]);
 
+  function toggleQuality() {
+    setHd(false);
+    setLight(!light);
+    try { localStorage.setItem("artfolio_gallery_quality", light ? "full" : "light"); } catch { /* Session only. */ }
+  }
+
   const completeOnboarding = () => {
     if (typeof window !== "undefined") {
-      localStorage.setItem("artfolio_onboarded", "true");
+      try { localStorage.setItem("artfolio_onboarded", "true"); } catch { /* Session only. */ }
     }
     setEntered(true);
     triggerWalkHint();
@@ -148,6 +186,7 @@ export default function ExhibitionPage() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (selectedArtworkModal) return; // Modal manages its own keys (like Escape)
+      if (e.target instanceof Element && e.target.closest("button,a,input,textarea,select,[contenteditable]")) return;
       if (
         (e.code === "KeyE" ||
           e.code === "KeyV" ||
@@ -194,42 +233,9 @@ export default function ExhibitionPage() {
 
   return (
     <div className="fixed inset-0 w-full h-[100dvh] overflow-hidden bg-[#0d0d0d] select-none">
-      {/* Drei Loader — Outside Canvas with luxury styling */}
-      <Loader
-        containerStyles={{
-          background: "#080808",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          zIndex: 50,
-        }}
-        innerStyles={{
-          width: "240px",
-          height: "1px",
-          background: "rgba(255,255,255,0.05)",
-          overflow: "hidden",
-        }}
-        barStyles={{
-          background: "linear-gradient(90deg, #d4af37, #f2ca50)",
-          height: "1px",
-          boxShadow: "0 0 20px rgba(212, 175, 55, 0.4)",
-        }}
-        dataInterpolation={(p) => `ARCHIVING SPATIAL MATRIX · ${p.toFixed(0)}%`}
-        dataStyles={{
-          fontFamily: "var(--font-serif)",
-          fontSize: "11px",
-          color: "#f2ca50",
-          letterSpacing: "0.4em",
-          textTransform: "uppercase",
-          marginTop: "24px",
-          fontWeight: "300",
-          opacity: "0.8",
-        }}
-      />
-
       {catalogState !== "ready" && (
         <div role={catalogState === "error" ? "alert" : "status"} className="absolute top-1/2 left-1/2 z-[60] w-[min(90vw,30rem)] -translate-x-1/2 -translate-y-1/2 border border-white/15 bg-background/95 px-5 py-6 text-center text-sm text-text">
+          {catalogState === "loading" && <LoadingRing />}
           <p>{catalogState === "loading" ? "Loading the artwork collection…" : catalogState === "error" ? "The exhibition collection is temporarily unavailable." : "No artworks are currently on view."}</p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
             {catalogState === "error" && <button type="button" onClick={() => { setCatalogState("loading"); setCatalogAttempt((attempt) => attempt + 1); }} className="min-h-11 px-3 text-primary underline focus-visible:outline focus-visible:outline-2">Try again</button>}
@@ -239,9 +245,17 @@ export default function ExhibitionPage() {
         </div>
       )}
       {/* R3F Canvas with WebGL Error Boundary */}
-      {catalogState === "ready" && (
+      {entered && catalogState === "ready" && (
         <ExhibitionErrorBoundary>
+          {!rendered && <GalleryLoading />}
           <GalleryScene
+            onReady={() => setRendered(true)}
+            thirdPerson={thirdPerson}
+            onPlayerReady={playerReady}
+            onPlayerError={playerError}
+            light={light}
+            hd={hd}
+            sound={sound}
             artworks={dbArtworks}
             onFocusArtwork={setFocusedArtwork}
             onSelectArtwork={setSelectedArtworkModal}
@@ -254,16 +268,16 @@ export default function ExhibitionPage() {
       )}
 
       {/* ========== HUD (shown after entering) ========== */}
-      {entered && catalogState === "ready" && (
+      {entered && rendered && catalogState === "ready" && (
         <>
           {/* Top Bar with safe-area padding */}
-          <div className="absolute top-0 left-0 w-full z-20 p-6 pt-[max(1.5rem,env(safe-area-inset-top))] pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))] flex justify-between items-start pointer-events-none">
+          <div className="absolute top-0 left-0 w-full z-20 bg-gradient-to-b from-black/85 via-black/60 to-transparent p-6 pt-[max(1.5rem,env(safe-area-inset-top))] pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))] flex justify-between items-start pointer-events-none">
             <div>
               <p className="font-serif text-primary text-xl tracking-[0.1em]">
                 Digital Exhibition
               </p>
-              <p className="font-sans text-muted text-[10px] tracking-[0.15em] uppercase mt-1 opacity-70">
-                Walk freely · Explore the artworks
+              <p className="hidden sm:block font-sans text-white/90 text-[11px] tracking-[0.12em] uppercase mt-1">
+                {prefersReducedMotion ? "Reduced motion" : "Walk freely · Explore the artworks"}
               </p>
               <Link
                 href="/exhibition/accessible"
@@ -272,12 +286,33 @@ export default function ExhibitionPage() {
                 Accessible 2D Exhibition &rarr;
               </Link>
 
+              <div className="pointer-events-auto mt-2 flex flex-wrap gap-2">
+              {!useLegacyHall && <button aria-pressed={thirdPerson} onClick={e => { toggleView(); e.currentTarget.blur(); }}
+                className="min-h-11 border border-primary/40 bg-black/70 px-3 text-xs text-primary">
+                {thirdPerson ? "First person" : "Third person"}
+              </button>}
+              {thirdPerson && playerState === "loading" && <span role="status" className="flex items-center gap-2 bg-black/80 px-3 text-xs text-primary"><span className="size-4 rounded-full border-2 border-t-transparent motion-safe:animate-spin" />Loading player…</span>}
+              {playerState === "failed" && <span role="status" className="bg-black/80 p-2 text-sm">Player unavailable. Continue in first person.</span>}
+              {!light && <button aria-label="HD graphics" aria-pressed={hd} onClick={e => { setHd(!hd); e.currentTarget.blur(); }}
+                className="min-h-11 min-w-11 border border-white/20 bg-black/70 text-xs text-primary aria-pressed:bg-primary aria-pressed:text-black">HD</button>}
+              <button aria-label="Footsteps" aria-pressed={sound} onClick={e => {
+                setSound(!sound);
+                e.currentTarget.blur();
+                try { localStorage.setItem("artfolio_steps", sound ? "off" : "on"); } catch { /* Session only. */ }
+              }} className="min-h-11 min-w-11 border border-white/20 bg-black/70 text-primary">
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="mx-auto size-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 9h4l5-4v14l-5-4H3Z" />
+                  <path d={sound ? "M16 8q4 4 0 8M19 5q7 7 0 14" : "M16 9l6 6m0-6-6 6"} />
+                </svg>
+              </button>
+              <button aria-pressed={light} onClick={toggleQuality} className="min-h-11 border border-white/20 bg-black/60 px-3 text-xs text-primary hover:border-primary">Light mode {light ? "on" : "off"}</button>
               <button
                 onClick={() => setShowHUD(!showHUD)}
-                className="pointer-events-auto mt-4 px-3.5 py-1.5 font-sans text-[10px] uppercase tracking-widest text-[#a0a0a0] border border-white/10 bg-black/60 rounded-md hover:bg-white/10 active:scale-95 transition-all"
+                className="pointer-events-auto min-h-11 px-3.5 py-1.5 font-sans text-[10px] uppercase tracking-widest text-[#a0a0a0] border border-white/10 bg-black/60 rounded-md hover:bg-white/10 active:scale-95 transition-all"
               >
                 {showHUD ? "Hide Touch Controls" : "Touch Controls"}
               </button>
+              </div>
             </div>
 
             <div className="flex gap-4 items-center pointer-events-auto">
@@ -327,21 +362,6 @@ export default function ExhibitionPage() {
             </div>
           </div>
 
-          {/* Reduced Motion Suggestion Banner */}
-          {prefersReducedMotion && (
-            <div className="absolute top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-auto bg-black/80 backdrop-blur-md border border-primary/30 px-5 py-2.5 rounded-full flex items-center gap-4 text-xs">
-              <span className="text-white/80 font-sans text-[11px]">
-                Reduced motion is active. Would you prefer our 2D archival catalog?
-              </span>
-              <Link
-                href="/exhibition/accessible"
-                className="text-primary font-bold text-[11px] uppercase tracking-wider hover:underline"
-              >
-                Open 2D Catalog &rarr;
-              </Link>
-            </div>
-          )}
-
           {/* Crosshair */}
           <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
             <div className="w-1.5 h-1.5 rounded-full bg-white/40 ring-1 ring-white/20"></div>
@@ -349,14 +369,14 @@ export default function ExhibitionPage() {
 
           {/* Walk Hint Popup */}
           <div
-            className={`absolute top-1/2 left-1/2 -translate-x-1/2 translate-y-12 z-40 pointer-events-none transition-all duration-1000 ${
-              showWalkHint ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
+            className={`absolute bottom-24 left-4 right-4 md:bottom-8 md:left-8 md:right-auto md:max-w-[42vw] z-40 pointer-events-none transition-opacity duration-300 ${
+              showWalkHint && !focusedArtwork && !showHUD && !selectedArtworkModal ? "opacity-100" : "opacity-0"
             }`}
           >
             <div className="bg-black/60 backdrop-blur-md border border-white/10 px-6 py-3 rounded-full flex items-center justify-center gap-3">
               <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
-              <p className="font-sans text-[11px] uppercase tracking-[0.15em] text-white/90 whitespace-nowrap">
-                Point at floor &amp; double-click (or tap) to walk
+              <p className="font-sans text-[11px] uppercase tracking-[0.15em] text-white/90 text-center">
+                Double-click or tap the floor to walk
               </p>
             </div>
           </div>
@@ -373,12 +393,11 @@ export default function ExhibitionPage() {
                     {focusedArtwork.title || "Fine Art Piece"}
                   </h3>
                   <p className="font-sans text-[11px] text-white/70 mt-0.5">
-                    {focusedArtwork.artist || "Krishna Kumar"}
+                    {focusedArtwork.artist || "Artist unknown"}
                     {focusedArtwork.year ? ` · ${focusedArtwork.year}` : ""}
                   </p>
                   <p className="font-sans text-[10px] text-white/50 mt-1">
-                    {focusedArtwork.medium || "Pencil on Paper"}
-                    {focusedArtwork.dimensions ? ` · ${focusedArtwork.dimensions}` : ""}
+                    {[focusedArtwork.medium, focusedArtwork.dimensions].filter(Boolean).join(" · ")}
                   </p>
                 </div>
               </div>
@@ -435,7 +454,7 @@ export default function ExhibitionPage() {
                   Mouse Look active · Press <span className="text-[#f2ca50]">ESC</span> to release cursor
                 </div>
               )}
-              <div className="font-mono text-[10px] text-white/50 tracking-wider pointer-events-none">
+              <div className="font-mono text-[11px] text-white/90 bg-black/70 px-3 py-2 tracking-wide pointer-events-none">
                 WASD / Arrows to Walk · Space to Jump · Shift to Sprint
               </div>
             </div>
@@ -445,33 +464,24 @@ export default function ExhibitionPage() {
 
       {/* ========== ENTRY OVERLAY ========== */}
       {!entered && catalogState === "ready" && (
-        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/90 backdrop-blur-md p-6">
-          <h1 className="font-serif text-3xl md:text-5xl text-white tracking-tight mb-8 text-center">
-            Virtual Gallery Exhibition
-          </h1>
-
-          <div className="flex flex-col gap-5 text-center max-w-sm mb-10 bg-white/5 border border-white/10 p-6 sm:p-8 rounded-xl shadow-2xl">
-            <div>
-              <div className="font-sans text-[10px] text-muted tracking-widest uppercase mb-1">
-                Desktop Controls
-              </div>
-              <div className="font-mono text-white text-[12px] sm:text-[13px] leading-relaxed">
-                Click gallery to look around · WASD / Arrows to walk · Space to jump · Double-click floor
-              </div>
-            </div>
-            <div className="w-12 h-[1px] bg-white/10 mx-auto"></div>
-            <div>
-              <div className="font-sans text-[10px] text-muted tracking-widest uppercase mb-1">
-                Mobile &amp; Tablet
-              </div>
-              <div className="font-mono text-white text-[12px] sm:text-[13px] leading-relaxed">
-                Left joystick to walk · Right drag to look · Tap floor or artwork to interact
-              </div>
-            </div>
-          </div>
-
+        <div className="absolute inset-0 z-40 overflow-y-auto bg-[radial-gradient(ellipse_at_50%_20%,#29241e,#0d0d0d_70%)] px-6 text-center">
+          <div className="mx-auto flex min-h-full max-w-xl flex-col items-center justify-center py-12">
+          <span className="mb-6 border-b border-primary/50 pb-3 text-[11px] uppercase tracking-[0.36em] text-primary">Artfolio</span>
+          <h1 className="font-serif text-4xl tracking-tight text-text sm:text-6xl">Digital Exhibition</h1>
+          <p className="mt-5 max-w-sm text-sm leading-7 text-muted">Walk with the arrow keys or joystick. Drag to look around. Select a work for a closer view.</p>
+          {!useLegacyHall && <div role="group" aria-label="Camera view" className="mt-7 flex border border-primary/40">
+            {["First person", "Third person"].map((title,i) => <button key={title} type="button"
+              aria-pressed={thirdPerson === Boolean(i)} onClick={() => setThirdPerson(Boolean(i))}
+              className="min-h-11 px-5 text-sm text-text aria-pressed:bg-primary aria-pressed:text-black">{title}</button>)}
+          </div>}
+          <label className="my-6 flex cursor-pointer items-center gap-4 border-y border-white/15 py-5 text-left">
+            <input type="checkbox" className="size-5 shrink-0 accent-primary" checked={light} onChange={toggleQuality} />
+            <span className="text-sm text-text">Light mode<span className="mt-1 block text-xs leading-5 text-muted">Skip background visitors and use smaller artwork previews.</span></span>
+          </label>
           <div className="flex flex-col sm:flex-row gap-4 mb-[env(safe-area-inset-bottom)]">
             <button
+              onFocus={() => { void loadGallery().catch(() => {}); }}
+              onPointerEnter={() => { void loadGallery().catch(() => {}); }}
               onClick={completeOnboarding}
               className="px-8 py-3.5 bg-primary text-[#1a0f00] font-sans uppercase tracking-[0.15em] text-[11px] font-bold hover:brightness-110 active:scale-95 transition-all shadow-[0_0_20px_rgba(242,202,80,0.15)] min-h-[44px]"
             >
@@ -481,8 +491,10 @@ export default function ExhibitionPage() {
               href="/exhibition/accessible"
               className="px-8 py-3.5 bg-transparent text-white/70 font-sans uppercase tracking-[0.15em] text-[11px] hover:text-white border border-white/20 active:scale-95 hover:bg-white/5 transition-all text-center flex items-center justify-center min-h-[44px]"
             >
-              Accessible 2D Archive &rarr;
+              View in 2D &rarr;
             </Link>
+          </div>
+          <Link href="/" className="mt-8 py-3 text-sm text-muted underline underline-offset-4 hover:text-primary">Back to Artfolio</Link>
           </div>
         </div>
       )}

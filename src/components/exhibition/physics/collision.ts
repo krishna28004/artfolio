@@ -14,7 +14,7 @@
  * - Zero dependencies on React, Three.js rendering, or DOM APIs
  */
 
-import { MUSEUM_CONFIG } from "@/components/exhibition/config/museum.config";
+import { MUSEUM_CONFIG, MUSEUM_DECOR } from "@/components/exhibition/config/museum.config";
 import type { MuseumConfig } from "@/components/exhibition/config/museum.config";
 
 export interface Vector2 {
@@ -29,6 +29,35 @@ export interface AABB {
   minZ: number;
   maxZ: number;
   isObstacle?: boolean;
+}
+
+export const TABLE_HEIGHT = .768;
+const tables = MUSEUM_DECOR.tables.map(({position,yaw}) => ({
+  x:position[0], z:position[2], cos:Math.cos(yaw), sin:Math.sin(yaw),
+}));
+
+// Resolve horizontal contact in each tabletop's local coordinates. A single
+// movement step is capped at 29 cm, shorter than the narrowest table.
+export function tableSupport(pos: Vector2, feet: number): number {
+  let floor = 0;
+  for (const table of tables) {
+    const dx=pos.x-table.x, dz=pos.z-table.z;
+    if (Math.abs(dx)>1.2 || Math.abs(dz)>1.2) continue;
+    const x=dx*table.cos-dz*table.sin, z=dx*table.sin+dz*table.cos;
+    const gapX=Math.abs(x)-.675, gapZ=Math.abs(z)-.33;
+    if (feet >= TABLE_HEIGHT) {
+      if (gapX < .08 && gapZ < .08) floor=TABLE_HEIGHT;
+      continue;
+    }
+    // Keep the player outside the side panels below the top.
+    const radius = .24;
+    if (gapX >= radius || gapZ >= radius) continue;
+    const pushX = gapX > gapZ ? (radius-gapX)*Math.sign(x || 1) : 0;
+    const pushZ = gapX <= gapZ ? (radius-gapZ)*Math.sign(z || 1) : 0;
+    pos.x += pushX*table.cos + pushZ*table.sin;
+    pos.z += pushZ*table.cos - pushX*table.sin;
+  }
+  return floor;
 }
 
 export interface CollisionResult {

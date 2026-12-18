@@ -224,7 +224,7 @@ export function ArtworkDetailModal({
 
             <p className="font-sans text-sm text-white/70 mb-4">
               <span className="font-medium text-white/90">
-                {artwork.artist || "Krishna Kumar"}
+                {artwork.artist || "Artist unknown"}
               </span>
               {artwork.year ? ` · ${artwork.year}` : ""}
             </p>

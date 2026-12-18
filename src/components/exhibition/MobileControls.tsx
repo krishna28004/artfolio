@@ -371,6 +371,8 @@ export function MobileControls({
       </div>
 
       {/* ============================================================== */}
+      <button type="button" aria-label="Jump" onClick={() => window.dispatchEvent(new Event("gallery-jump"))}
+        className="fixed bottom-24 right-6 z-30 size-14 rounded-full border border-primary/50 bg-black/70 text-xs text-primary touch-manipulation pointer-events-auto">Jump</button>
       {/* 3. MOBILE ACTION BUTTON FOR FOCUSED ARTWORK                    */}
       {/* Large, comfortable tap target when standing near an artwork.   */}
       {/* ============================================================== */}

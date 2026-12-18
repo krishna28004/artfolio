@@ -7,17 +7,17 @@ export function MuseumCeiling() {
   const materials = useMemo(() => {
     return {
       soffitDark: new THREE.MeshStandardMaterial({
-        color: "#181a1d",
+        color: "#b3a89b",
         roughness: 0.9,
         metalness: 0.1,
       }),
       soffitMuted: new THREE.MeshStandardMaterial({
-        color: "#1d1f22",
+        color: "#a29d94",
         roughness: 0.92,
         metalness: 0.05,
       }),
       soffitWarm: new THREE.MeshStandardMaterial({
-        color: "#232220",
+        color: "#c9bbab",
         roughness: 0.9,
         metalness: 0.05,
       }),

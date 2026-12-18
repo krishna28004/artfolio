@@ -39,7 +39,7 @@ export function HangingOrb({ position }: { position: [number, number, number] })
     );
 }
 
-export function BeamSpotlight({ position, target }: { position: [number, number, number], target: [number, number, number] }) {
+export function BeamSpotlight({ position, target, intensity = 14, enabled = true }: { position: [number, number, number], target: [number, number, number], intensity?: number, enabled?: boolean }) {
     const lightRef = useRef<THREE.SpotLight>(null);
     const targetRef = useRef<THREE.Object3D>(null);
 
@@ -47,7 +47,7 @@ export function BeamSpotlight({ position, target }: { position: [number, number,
         if (lightRef.current && targetRef.current) {
             lightRef.current.target = targetRef.current;
         }
-    }, []);
+    }, [enabled]);
 
     return (
         <group position={position}>
@@ -58,16 +58,16 @@ export function BeamSpotlight({ position, target }: { position: [number, number,
             </mesh>
 
             {/* Spotlight for the artwork below */}
-            <spotLight
+            {enabled && <spotLight
                 ref={lightRef}
                 position={[0, 0, 0]}
-                angle={0.6}
-                penumbra={0.8}
-                intensity={200}
-                distance={25}
+                angle={0.46}
+                penumbra={0.75}
+                intensity={intensity}
+                distance={10}
                 color="#fff9f0"
                 castShadow={false}
-            />
+            />}
             <object3D 
                 ref={targetRef} 
                 position={[target[0] - position[0], target[1] - position[1], target[2] - position[2]]} 
