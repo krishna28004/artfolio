@@ -82,3 +82,53 @@ test("ending commission verification clears the scoped access cookie", async () 
   assert.equal(response.status, 200);
   assert.match(response.headers.get("set-cookie") || "", /artfolio-commission-verified=;/);
 });
+
+import { commissionEmailLimit } from "../src/features/commission/server/email-limit.ts";
+
+test("network rejection does not spend an address attempt and rounds retry up", async () => {
+  const calls: string[] = [];
+  const result = await commissionEmailLimit(new Request("https://artfolio.test"), "customer@example.com", "send", async key => {
+    calls.push(key);
+    return { success: false, remaining: 0, resetMs: 1201 };
+  });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /send_ip:/);
+  assert.equal(result?.status, 429);
+  assert.equal(result.headers.get("retry-after"), "2");
+});
+
+test("limiter outages fail closed without blaming the customer", async () => {
+  for (const action of ["send", "verify"] as const) {
+    const result = await commissionEmailLimit(new Request("https://artfolio.test"), "customer@example.com", action,
+      async () => ({ success: false, unavailable: true, remaining: 0, resetMs: 60000 }));
+    assert.equal(result?.status, 503);
+    assert.equal(result.headers.get("retry-after"), "60");
+  }
+});
+
+test("allowed networks still enforce the original address limit without exposing email", async () => {
+  const calls: number[][] = [];
+  const result = await commissionEmailLimit(new Request("https://artfolio.test"), "customer@example.com", "send",
+    async (key, limit = 0, window = 0) => {
+      assert.ok(!key.includes("@"));
+      calls.push([limit, window]);
+      return { success: calls.length === 1, remaining: 0, resetMs: 90000 };
+    });
+  assert.deepEqual(calls, [[8,3600000],[3,900000]]);
+  assert.equal(result?.status, 429);
+  assert.equal(result.headers.get("retry-after"), "90");
+});
+
+test("production readiness reports a missing store without sending email", async () => {
+  const { HEAD } = await import("../src/app/api/commission/email/send/route.ts");
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  try {
+    const result = await HEAD();
+    assert.equal(result.status, 503);
+    assert.equal(await result.text(), "");
+    assert.match(result.headers.get("cache-control") || "", /no-store/);
+  } finally {
+    if (url !== undefined) process.env.UPSTASH_REDIS_REST_URL = url;
+  }
+});

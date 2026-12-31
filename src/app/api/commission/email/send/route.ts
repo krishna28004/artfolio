@@ -2,8 +2,8 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
 import { getCommissionEmailRedis } from "@/features/commission/server/email-challenge-store";
-import { COMMISSION_CHALLENGE_SECONDS, commissionChallengeDigest, commissionChallengeKey, commissionEmailDigest, normalizedCommissionEmail } from "@/features/commission/server/email-verification";
-import { checkDistributedRateLimit, getClientIp } from "@/shared/utils/rate-limit";
+import { COMMISSION_CHALLENGE_SECONDS, commissionChallengeDigest, commissionChallengeKey, normalizedCommissionEmail } from "@/features/commission/server/email-verification";
+import { commissionEmailLimit } from "@/features/commission/server/email-limit";
 
 const noStore = { "Cache-Control": "private, no-store" };
 
@@ -21,13 +21,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, message: "Email verification is not configured yet." }, { status: 503, headers: noStore });
   }
   try {
-    const [ipLimit, emailLimit] = await Promise.all([
-      checkDistributedRateLimit(`commission_email_send_ip:${getClientIp(request)}`, 8, 60 * 60 * 1000),
-      checkDistributedRateLimit(`commission_email_send_address:${commissionEmailDigest(email)}`, 3, 15 * 60 * 1000),
-    ]);
-    if (!ipLimit.success || !emailLimit.success) {
-      return NextResponse.json({ success: false, message: "Too many code requests. Please try again later." }, { status: 429, headers: noStore });
-    }
+    const blocked = await commissionEmailLimit(request, email, "send");
+    if (blocked) return blocked;
     const challengeId = crypto.randomUUID();
     const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, "0");
     const digest = commissionChallengeDigest(challengeId, email, code);
@@ -47,4 +42,31 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ success: false, message: "We could not send a code right now. Please try again later." }, { status: 503, headers: noStore });
   }
+}
+
+// Readiness probe for deployment checks. Never send mail, issue challenges or
+// consume quotas. Coalesce concurrent requests and cache per warm instance.
+let probe: { expires: number; result: Promise<boolean> } | undefined;
+async function checkStore() {
+  try {
+    const store = getCommissionEmailRedis();
+    if (!store) throw new Error("configuration");
+    return await store.ping() === "PONG";
+  } catch (error) {
+    const detail = error instanceof Error ? error.message + " " + String((error.cause as {code?:string})?.code) : "";
+    const category = /ENOTFOUND|EAI_AGAIN/i.test(detail) ? "DNS"
+      : /unauthorized|wrongpass|invalid token|forbidden|401|403/i.test(detail) ? "AUTH"
+      : /disabled|archived|suspended|paused/i.test(detail) ? "INACTIVE"
+      : /quota|limit|exceeded/i.test(detail) ? "QUOTA"
+      : /configuration/.test(detail) ? "CONFIG" : "CONNECTION";
+    console.error("[COMMISSION_STORE]", { category });
+    return false;
+  }
+}
+
+export async function HEAD() {
+  if (!probe || probe.expires <= Date.now()) {
+    probe = { expires: Date.now() + 60000, result: checkStore() };
+  }
+  return new NextResponse(null, { status: await probe.result ? 204 : 503, headers: noStore });
 }

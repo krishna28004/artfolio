@@ -46,6 +46,7 @@ export interface RateLimitResult {
   success: boolean;
   remaining: number;
   resetMs: number;
+  unavailable?: boolean;
 }
 
 /**
@@ -135,17 +136,20 @@ export async function checkDistributedRateLimit(
   if (upstash) {
     try {
       const result = await upstash.limit(key);
+      if (result.reason === "timeout" || !Number.isFinite(result.reset)) {
+        return { success: false, unavailable: true, remaining: 0, resetMs: 60000 };
+      }
       return {
         success: result.success,
         remaining: result.remaining,
         resetMs: result.reset - Date.now(),
       };
     } catch (redisErr) {
-      logSecurityFailure("[UPSTASH_UNAVAILABLE] Redis query failed, falling back to local rate limiter:", redisErr);
+      logSecurityFailure("[UPSTASH_UNAVAILABLE] Redis query failed", redisErr);
     }
   }
 
-  if (process.env.NODE_ENV === "production") return { success: false, remaining: 0, resetMs: Math.min(windowMs, 60_000) };
+  if (process.env.NODE_ENV === "production") return { success: false, unavailable: true, remaining: 0, resetMs: Math.min(windowMs, 60_000) };
   return checkRateLimit(key, limit, windowMs);
 }
 
