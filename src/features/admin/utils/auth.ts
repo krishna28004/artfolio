@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { timingSafeEqualStr } from "@/shared/utils/crypto";
 import { getSupabaseAdmin } from "@/shared/services/supabase-admin";
+import { isSameOriginRequest } from "@/shared/utils/request-origin";
 
 let authClientFactory: typeof createClient = createClient;
 export function _setAuthClientFactoryForTesting(factory: typeof createClient | null) {
@@ -34,8 +35,7 @@ export async function verifyAdminAuth(req?: NextRequest, options: { requireMfa?:
 
   // Enforce browser origin even when a server credential header is present.
   if (req && !["GET", "HEAD"].includes(req.method)) {
-    const origin = req.headers.get("origin");
-    if (origin && origin !== new URL(req.url).origin) return { authorized: false, error: "Invalid request origin." };
+    if (!isSameOriginRequest(req)) return { authorized: false, error: "Invalid request origin." };
   }
   // 1. Check API Key Header (if request object is provided)
   if (req) {

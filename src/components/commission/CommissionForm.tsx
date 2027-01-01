@@ -15,6 +15,7 @@ interface CommissionFormProps {
   initialReference?: string;
   acceptingRequests?: boolean;
   customerEmail?: string;
+  member?: boolean;
 }
 
 const SCALE_OPTIONS = [
@@ -31,7 +32,7 @@ const BUDGET_OPTIONS = [
   { id: "undisclosed", label: "Undisclosed", subtitle: "Custom Scope" },
 ];
 
-export function CommissionForm({ initialReference = "", acceptingRequests = false, customerEmail = "" }: CommissionFormProps) {
+export function CommissionForm({ initialReference = "", acceptingRequests = false, customerEmail = "", member = false }: CommissionFormProps) {
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [submittedId, setSubmittedId] = useState("");
   const [uploadState, setUploadState] = useState<"idle" | "uploading" | "done" | "error">("idle");
@@ -87,8 +88,8 @@ export function CommissionForm({ initialReference = "", acceptingRequests = fals
         return;
       }
 
-      if (file.size > 10 * 1024 * 1024) {
-        setServerError("Image exceeds 10MB limit. Please compress and try again.");
+      if (file.size > 4 * 1024 * 1024) {
+        setServerError("Image exceeds 4 MB limit. Please compress and try again.");
         setUploadState("error");
         return;
       }
@@ -205,7 +206,8 @@ export function CommissionForm({ initialReference = "", acceptingRequests = fals
           Your commission request has been received and will be reviewed personally by the artist.
         </p>
         {submittedReference && <p className="font-mono text-xs text-muted mb-3">Request reference: {submittedReference}</p>}
-        {submittedId && trackingToken && <Link href={`/commission/track/open?id=${encodeURIComponent(submittedId)}&token=${encodeURIComponent(trackingToken)}`}
+        {submittedId && member && <Link href={"/commission/track/" + submittedId} className="block text-primary underline mb-8">Track commission and read replies</Link>}
+        {submittedId && !member && trackingToken && <Link href={`/commission/track/open?id=${encodeURIComponent(submittedId)}&token=${encodeURIComponent(trackingToken)}`}
           className="block text-primary underline underline-offset-4 text-sm mb-8">Track your private request</Link>}
         <Link
           href="/"
@@ -266,7 +268,7 @@ export function CommissionForm({ initialReference = "", acceptingRequests = fals
             {...register("email")}
             className="w-full bg-transparent border-b border-white/15 py-3 px-0 text-text focus:outline-none focus:border-primary transition-colors text-[15px] font-sans"
           />
-          <span className="text-[11px] text-muted/60 mt-1">Verified by the code sent to this address.</span>
+          <span className="text-[11px] text-muted/60 mt-1">Verified email address.</span>
           {errors.email && (
             <span className="text-red-400/90 text-[12px] mt-1.5 font-sans">{errors.email.message}</span>
           )}
@@ -331,7 +333,7 @@ export function CommissionForm({ initialReference = "", acceptingRequests = fals
                 : "Drag & drop references, or browse"}
             </p>
             <p className="text-[10px] text-muted/50 tracking-wider uppercase font-sans">
-              JPG, PNG, WebP or PDF · Up to 10 MB each · 5 files
+              JPG, PNG, WebP or PDF · Up to 4 MB each · 5 files
             </p>
           </div>
         )}

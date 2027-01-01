@@ -1,35 +1,24 @@
 "use client";
 
 import React, { Suspense, useCallback, useMemo } from "react";
-import { Canvas, ThreeEvent, useThree } from "@react-three/fiber";
-import {
-  Environment,
-  ContactShadows,
-  BakeShadows,
-  PerformanceMonitor,
-  Preload,
-} from "@react-three/drei";
+import { Canvas, ThreeEvent, useFrame } from "@react-three/fiber";
+import { PerformanceMonitor } from "@react-three/drei";
 import * as THREE from "three";
 
+import { Footsteps } from "./Footsteps";
+import { Player } from "./Player";
+import { AssetBoundary } from "./AssetBoundary";
+import { EntranceReliefs } from "./EntranceReliefs";
 import { Room } from "./Room";
 import { Lights } from "./Lights";
 import { Controls, walkToTarget, type PlayerPose } from "./Controls";
 import { ArtworkFrame } from "./ArtworkFrame";
-import { Plant, Bench, PersonSilhouette } from "./Props";
+import { Plant, Bench, GalleryVisitor, CatalogTable } from "./Props";
+import { StaticBatch } from "./museum/StaticBatch";
 import { MuseumShell } from "./museum/MuseumShell";
+import { MUSEUM_CONFIG, MUSEUM_DECOR } from "./config/museum.config";
 import { clampToWalkableBounds, VISITOR_BOUNDS } from "@/features/artwork/utils/exhibition-validation";
 
-
-function WebGLCleanup() {
-  const { gl } = useThree();
-  React.useEffect(() => {
-    return () => {
-      // Clean up renderer allocations without forcefully killing the WebGL context
-      gl.dispose();
-    };
-  }, [gl]);
-  return null;
-}
 
 export interface GalleryArtwork {
   id: string;
@@ -43,6 +32,7 @@ export interface GalleryArtwork {
   isAvailable?: boolean;
   catalogPlacement?: boolean;
   url: string;
+  previewUrl?: string;
   position: [number, number, number];
   rotation?: [number, number, number];
 }
@@ -350,7 +340,25 @@ function WalkableFloor() {
   );
 }
 
+function FirstFrame({ ready }: { ready?: () => void }) {
+  const sent = React.useRef(false);
+  useFrame(() => {
+    if (!sent.current && ready) {
+      sent.current = true;
+      requestAnimationFrame(ready);
+    }
+  });
+  return null;
+}
+
 export interface GallerySceneProps {
+  onReady?: () => void;
+  thirdPerson?: boolean;
+  onPlayerReady?: () => void;
+  onPlayerError?: () => void;
+  light?: boolean;
+  hd?: boolean;
+  sound?: boolean;
   artworks?: GalleryArtwork[];
   onFocusArtwork?: (art: GalleryArtwork | null) => void;
   onSelectArtwork?: (art: GalleryArtwork) => void;
@@ -360,7 +368,15 @@ export interface GallerySceneProps {
   onPointerLockChange?: (locked: boolean) => void;
 }
 
+function getExhibitionQualityCap() {
+  if (typeof window === "undefined") return 1;
+  const nav = window.navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+  if (nav.connection?.saveData || (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 4) return 0.85;
+  return Math.min(window.devicePixelRatio || 1, 1.5, Math.max(1, Math.sqrt(2800000 / (window.innerWidth * window.innerHeight))));
+}
+
 export function GalleryScene({
+  light = false, hd = false, sound = true, onReady, thirdPerson, onPlayerReady, onPlayerError,
   artworks,
   onFocusArtwork,
   onSelectArtwork,
@@ -369,7 +385,16 @@ export function GalleryScene({
   prefersReducedMotion = false,
   onPointerLockChange,
 }: GallerySceneProps = {}) {
-  const [dpr, setDpr] = React.useState(1.5);
+  const [limited, setLimited] = React.useState(false);
+  const [pixels, setPixels] = React.useState(() => window.innerWidth * window.innerHeight);
+  React.useEffect(() => {
+    const resize = () => setPixels(window.innerWidth * window.innerHeight);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  const cap = getExhibitionQualityCap();
+  const dpr = hd ? Math.min(2, Math.max(1.35, window.devicePixelRatio), Math.max(1, Math.sqrt(4200000 / pixels)))
+    : light ? (limited ? .55 : .72) : limited ? Math.min(cap, .9) : cap;
 
   // Map incoming artworks to appropriate gallery slot positions and merge metadata
   const displayArtworks = useMemo(() => {
@@ -424,17 +449,18 @@ export function GalleryScene({
 
   return (
     <Canvas
-      shadows
       camera={cameraOptions}
       dpr={dpr}
-      gl={{ antialias: true, powerPreference: "high-performance", stencil: false }}
+      gl={{ antialias: !light && getExhibitionQualityCap() >= 1, powerPreference: light ? "low-power" : "high-performance", stencil: false }}
       className="w-full h-full bg-[#080808]"
     >
-      <PerformanceMonitor
-        onIncline={() => setDpr(1.5)}
-        onDecline={() => setDpr(0.75)}
-      />
-      <WebGLCleanup />
+      {!hd && <PerformanceMonitor
+        key={light ? "light" : "auto"}
+        flipflops={2}
+        onFallback={() => setLimited(true)}
+        onIncline={() => setLimited(false)}
+        onDecline={() => setLimited(true)}
+      />}
       <Controls
         artworks={displayArtworks}
         onFocusArtwork={onFocusArtwork}
@@ -446,8 +472,14 @@ export function GalleryScene({
         onPointerLockChange={onPointerLockChange}
         isModalOpen={isModalOpen}
       />
+      {sound && <Footsteps pose={playerPoseRef} paused={isModalOpen} />}
+      {thirdPerson && !useLegacyHall && onPlayerReady &&
+        <AssetBoundary onFailure={onPlayerError}><Suspense fallback={null}>
+          <Player pose={playerPoseRef} paused={isModalOpen} reduced={prefersReducedMotion} onReady={onPlayerReady} />
+        </Suspense></AssetBoundary>}
       <Suspense fallback={null}>
-        <Environment preset="city" />
+        <FirstFrame ready={onReady} />
+        <color attach="background" args={["#080808"]} />
 
         {/* 1. ARCHITECTURAL SHELL */}
         {useLegacyHall ? (
@@ -456,29 +488,19 @@ export function GalleryScene({
             <Room />
           </>
         ) : (
-          <MuseumShell />
+          <><StaticBatch><MuseumShell /></StaticBatch><EntranceReliefs /></>
         )}
 
         {/* 2. CONTROLS & CAMERA */}
         <WalkableFloor />
 
-        {/* 3. OPTIMIZED FLOOR SHADOWS */}
-        <ContactShadows
-          frames={1}
-          resolution={512}
-          scale={100}
-          blur={2.5}
-          opacity={0.5}
-          far={10}
-          position={[0, 0.02, 0]}
-        />
-        <BakeShadows />
-
-        {/* 4. GALLERY ARTWORKS (Placed in configured slots) */}
+        {/* 3. GALLERY ARTWORKS (Placed in configured slots) */}
         {displayArtworks.map((art, i) => (
           <group key={`art-group-${art.id || i}`}>
             <ArtworkFrame
               {...art}
+              hd={hd}
+              url={light && art.previewUrl ? art.previewUrl : art.url}
               onSelect={onSelectArtwork ? () => onSelectArtwork(art) : undefined}
             />
           </group>
@@ -496,34 +518,37 @@ export function GalleryScene({
             <Bench position={[0, 0, -15]} rotation={[0, 0, 0]} />
             <Bench position={[0, 0, 10]} rotation={[0, Math.PI, 0]} />
 
-            <PersonSilhouette position={[-18, 0, -25]} rotation={[0, Math.PI / 2, 0]} />
-            <PersonSilhouette position={[18, 0, 10]} rotation={[0, -Math.PI / 2, 0]} />
-            <PersonSilhouette position={[-5, 0, -35]} rotation={[0, 0, 0]} />
+            {!light && <><GalleryVisitor position={[18, 0, 10]} rotation={[0, -Math.PI / 2, 0]} pose="reflecting" reducedMotion={prefersReducedMotion} />
+            <GalleryVisitor position={[-5, 0, -35]} rotation={[0, 0, 0]} pose="relaxed" reducedMotion={prefersReducedMotion} /></>}
           </>
         ) : (
           <>
-            {/* Gallery Seating at Points of Interest */}
+            <StaticBatch>
             <Bench position={[0, 0, 6]} rotation={[0, 0, 0]} />
             <Bench position={[-18, 0, 6]} rotation={[0, 0, 0]} />
             <Bench position={[18, 0, 6]} rotation={[0, 0, 0]} />
             <Bench position={[0, 0, -26]} rotation={[0, 0, 0]} />
+            {MUSEUM_DECOR.tables.map((table) => (
+              <CatalogTable key={table.id} position={table.position} rotation={[0, table.yaw, 0]} />
+            ))}
 
-            {/* Architectural Planters at Portals */}
-            <Plant position={[-6, 0, 28]} />
-            <Plant position={[6, 0, 28]} />
-            <Plant position={[-8.5, 0, 16.5]} />
-            <Plant position={[8.5, 0, 16.5]} />
-            <Plant position={[-10.5, 0, -14.5]} />
-            <Plant position={[10.5, 0, -14.5]} />
-
-            {/* Subtle Visitor Silhouettes in Secondary Wings */}
-            <PersonSilhouette position={[-16, 0, 12]} rotation={[0, -Math.PI / 4, 0]} />
-            <PersonSilhouette position={[22, 0, 18]} rotation={[0, -Math.PI / 2, 0]} />
-            <PersonSilhouette position={[6, 0, -32]} rotation={[0, -Math.PI / 6, 0]} />
+            {MUSEUM_DECOR.plants.map((plant) => (
+              <Plant key={plant.id} position={plant.position} rotation={[0, plant.yaw, 0]} species={plant.species} />
+            ))}
+            </StaticBatch>
+            {!light && MUSEUM_DECOR.visitors.map((visitor) => {
+              const target = MUSEUM_CONFIG.artworkSlots.find((slot) => slot.id === visitor.targetSlotId);
+              // A curator may leave a wall empty. Never place someone facing a blank wall.
+              if (!target || !displayArtworks.some(({ position }) =>
+                Math.abs(position[0] - target.position[0]) < 0.15 &&
+                Math.abs(position[2] - target.position[2]) < 0.15
+              )) return null;
+              const yaw = Math.atan2(visitor.position[0] - target.position[0], visitor.position[2] - target.position[2]);
+              return <GalleryVisitor key={visitor.id} position={visitor.position} rotation={[0, yaw, 0]} pose={visitor.pose} reducedMotion={prefersReducedMotion} />;
+            })}
           </>
         )}
       </Suspense>
-      <Preload all />
     </Canvas>
   );
 }

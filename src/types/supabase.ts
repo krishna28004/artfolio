@@ -32,6 +32,9 @@ export type PaymentStatus =
   | "failed"
   | "refunded";
 
+export type ArtistApplicationStatus = "submitted" | "approved" | "rejected" | "withdrawn";
+export type ArtistAccessStatus = "active" | "suspended" | "revoked";
+
 type CommissionFileRow = {
   id: string; commission_id: string | null; kind: "reference" | "deliverable";
   storage_path: string; file_name: string; content_type: string; size_bytes: number;
@@ -61,6 +64,81 @@ type NotificationJobRow = {
 export interface Database {
   public: {
     Tables: {
+      artwork_comments: {
+        Row: { id:string; author_id:string; artwork_id:string; body:string; status:string; created_at:string; reviewed_at:string|null; reviewed_by:string|null };
+        Insert: { id:string; author_id:string; artwork_id:string; body:string };
+        Update: { status:string; reviewed_at?:string; reviewed_by?:string };
+        Relationships: [];
+      };
+      studio_messages: {
+        Row: { id: string; member_id: string; application_id: string | null; sender: string; body: string; seen_at: string | null; created_at: string };
+        Insert: Omit<Database["public"]["Tables"]["studio_messages"]["Row"], "created_at" | "seen_at">;
+        Update: { seen_at: string };
+        Relationships: [];
+      };
+      member_profiles: {
+        Row: { user_id: string; display_name: string; sticker: string; created_at: string; updated_at: string };
+        Insert: { user_id: string; display_name: string; sticker?: string; created_at?: string; updated_at?: string };
+        Update: { display_name?: string; sticker?: string; updated_at?: string };
+        Relationships: [];
+      };
+      artist_profiles: {
+        Row: { user_id: string; slug: string; display_name: string; bio: string; website_url: string | null;
+          instagram_handle: string | null; is_public: boolean; moderation_hidden: boolean; created_at: string; updated_at: string };
+        Insert: { user_id: string; slug: string; display_name: string; bio?: string; website_url?: string | null;
+          instagram_handle?: string | null; is_public?: boolean; created_at?: string; updated_at?: string };
+        Update: { slug?: string; display_name?: string; bio?: string; website_url?: string | null;
+          instagram_handle?: string | null; is_public?: boolean; updated_at?: string };
+        Relationships: [];
+      };
+      artist_profile_reports: {
+        Row: { id: string; reporter_user_id: string; artist_user_id: string; reason: string; details: string;
+          status: string; created_at: string; reviewed_at: string | null; reviewed_by: string | null; review_reason: string | null };
+        Insert: { id?: string; reporter_user_id: string; artist_user_id: string; reason: string; details?: string;
+          status?: string; created_at?: string; reviewed_at?: string | null; reviewed_by?: string | null; review_reason?: string | null };
+        Update: Partial<Database["public"]["Tables"]["artist_profile_reports"]["Row"]>;
+        Relationships: [];
+      };
+      artist_artwork_media: {
+        Row: { artwork_id: string; owner_user_id: string; private_path: string; public_path: string | null; updated_at: string };
+        Insert: { artwork_id: string; owner_user_id: string; private_path: string; public_path?: string | null; updated_at?: string };
+        Update: { private_path?: string; public_path?: string | null; updated_at?: string };
+        Relationships: [];
+      };
+      artist_applications: {
+        Row: { id: string; user_id: string; display_name: string; portfolio_url: string; statement: string;
+          status: ArtistApplicationStatus; submitted_at: string; reviewed_at: string | null;
+          reviewed_by: string | null; decision_reason: string | null };
+        Insert: { id?: string; user_id: string; display_name: string; portfolio_url: string; statement: string;
+          status?: ArtistApplicationStatus; submitted_at?: string; reviewed_at?: string | null;
+          reviewed_by?: string | null; decision_reason?: string | null };
+        Update: Partial<Database["public"]["Tables"]["artist_applications"]["Row"]>;
+        Relationships: [];
+      };
+      artist_access: {
+        Row: { user_id: string; status: ArtistAccessStatus; granted_by: string; granted_at: string;
+          updated_by: string; updated_at: string; status_reason: string };
+        Insert: { user_id: string; status: ArtistAccessStatus; granted_by: string; updated_by: string;
+          status_reason: string; granted_at?: string; updated_at?: string };
+        Update: Partial<Database["public"]["Tables"]["artist_access"]["Row"]>;
+        Relationships: [];
+      };
+      platform_admin_grants: {
+        Row: { user_id: string; role: "super_admin"; active: boolean; granted_at: string; granted_by: string | null };
+        Insert: { user_id: string; role: "super_admin"; active?: boolean; granted_at?: string; granted_by?: string | null };
+        Update: { active?: boolean };
+        Relationships: [];
+      };
+      artist_access_events: {
+        Row: { id: string; user_id: string; application_id: string | null; actor_id: string;
+          action: "approved" | "rejected" | "suspended" | "reactivated" | "revoked";
+          reason: string; created_at: string };
+        Insert: { id?: string; user_id: string; application_id?: string | null; actor_id: string;
+          action: "approved" | "rejected" | "suspended" | "reactivated" | "revoked";
+          reason: string; created_at?: string };
+        Update: never;
+        Relationships: [];
+      };
       owner_login_alerts: {
         Row: { session_id: string; user_id: string; notified_at: string };
         Insert: { session_id: string; user_id: string; notified_at?: string };
@@ -112,6 +190,7 @@ export interface Database {
       artworks: {
         Row: {
           id: string;
+          owner_user_id: string | null;
           title: string;
           artist: string;
           year: number;
@@ -138,6 +217,7 @@ export interface Database {
         };
         Insert: {
           id: string;
+          owner_user_id?: string | null;
           title: string;
           artist?: string;
           year?: number;
@@ -164,6 +244,7 @@ export interface Database {
         };
         Update: {
           id?: string;
+          owner_user_id?: string | null;
           title?: string;
           artist?: string;
           year?: number;
@@ -204,6 +285,7 @@ export interface Database {
       };
       commissions: {
         Row: {
+          customer_user_id: string | null;
           id: string;
           idempotency_key: string;
           reference_artwork_id: string | null;
@@ -241,6 +323,7 @@ export interface Database {
           updated_at: string;
         };
         Insert: {
+          customer_user_id?: string | null;
           id?: string;
           idempotency_key: string;
           reference_artwork_id?: string | null;
@@ -438,9 +521,36 @@ export interface Database {
       };
     };
     Views: {
-      [_ in never]: never;
+      support_inbox: { Row: { unread: number; display_name: string | null; member_id: string; sender: string; created_at: string }; Relationships: [] };
     };
     Functions: {
+      my_member_activity: { Args: { p_before?: string; p_key?: string }; Returns: {
+        activity_key: string; kind: string; target: string; label: string | null; occurred_at: string; read: boolean
+      }[] };
+      read_member_activity: { Args: { p_key: string }; Returns: boolean };
+      read_artwork_comments: { Args: { p_artwork: string }; Returns: { id:string; body:string; created_at:string; mine:boolean; status:string }[] };
+      set_member_marks: { Args: { p_member: string; p_ids: string[]; p_kind: string; p_add: boolean }; Returns: number };
+      my_collection: { Args: Record<never, never>; Returns: { id: string; title: string; image_url: string; artist: string | null; saved_at: string }[] };
+      my_artwork_marks: { Args: { p_id: string }; Returns: { liked: boolean; saved: boolean; likes: number }[] };
+      set_artist_follow: { Args: { p_member: string; p_artist: string; p_follow: boolean }; Returns: boolean };
+      followed_artists: { Args: Record<never, never>; Returns: { artist_id: string; slug: string | null; display_name: string | null; followed_at: string }[] };
+      following_feed: { Args: { p_before?: string; p_id?: string }; Returns: { id: string; title: string; image_url: string; medium: string | null; published_at: string; slug: string; display_name: string }[] };
+      release_artist_profile_hold: { Args: { p_artist: string; p_actor: string; p_reason: string; p_revision: string }; Returns: undefined };
+      attach_artist_image: { Args: { p_user_id: string; p_artwork_id: string; p_revision: string; p_path: string }; Returns: string };
+      publish_artist_draft: { Args: { p_user_id: string; p_artwork_id: string; p_revision: string; p_private_path: string; p_public_path: string; p_public_url: string }; Returns: string };
+      review_artist_profile_report: { Args: { p_report_id: string; p_decision: string; p_reason: string; p_actor: string }; Returns: string };
+      get_artist_published_artworks: { Args: { p_artist_user_id: string }; Returns: { id: string; title: string; description: string | null; image_url: string; category: string | null; medium: string | null; created_at: string }[] };
+      can_manage_artist_media: { Args: { p_user_id: string; p_artwork_id: string }; Returns: boolean };
+      create_artist_artwork_draft: {
+        Args: { p_title: string; p_description: string | null; p_medium: string | null; p_dimensions: string | null; p_category: string | null };
+        Returns: Pick<Database["public"]["Tables"]["artworks"]["Row"],
+          "id" | "title" | "description" | "artist" | "medium" | "dimensions" | "category" | "publication_status" | "updated_at">[];
+      };
+      withdraw_artist_application: { Args: { p_application_id: string }; Returns: boolean };
+      review_artist_application: { Args: { p_application_id: string; p_decision: "approved" | "rejected";
+        p_reason: string; p_actor: string }; Returns: string };
+      set_artist_access_state: { Args: { p_user_id: string; p_state: ArtistAccessStatus;
+        p_reason: string; p_actor: string }; Returns: ArtistAccessStatus };
       set_commission_intake_enabled: {
         Args: { p_enabled: boolean; p_actor: string };
         Returns: boolean;

@@ -2,6 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import {
   MUSEUM_CONFIG,
+  MUSEUM_DECOR,
   validateMuseumConfig,
 } from "../src/components/exhibition/config/museum.config.ts";
 import type { MuseumConfig } from "../src/components/exhibition/config/museum.config.ts";
@@ -190,6 +191,72 @@ describe("Artfolio Virtual Museum — Phase 0 Configuration & Floor Plan Validat
         true,
         "Museum layout must contain at least one navigable topological loop"
       );
+    });
+  });
+
+  describe("Decor clearance and artwork orientation", () => {
+    test("decorations stay inside their rooms and clear portals and navigation routes", () => {
+      assert.strictEqual(MUSEUM_DECOR.plants.length, 9);
+      assert.strictEqual(MUSEUM_DECOR.tables.length, 5);
+      assert.deepEqual(MUSEUM_DECOR.visitors.map(v => v.id).sort(), ["visitor-east", "visitor-sanctuary"]);
+
+      const distanceToSegment = (x: number, z: number, ax: number, az: number, bx: number, bz: number) => {
+        const dx = bx - ax;
+        const dz = bz - az;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+        return Math.hypot(x - ax - t * dx, z - az - t * dz);
+      };
+
+      const allDecor = [...MUSEUM_DECOR.plants, ...MUSEUM_DECOR.tables, ...MUSEUM_DECOR.visitors];
+      for (const decor of allDecor) {
+        const [x, y, z] = decor.position;
+        const isTable = MUSEUM_DECOR.tables.some((table) => table.id === decor.id);
+        const room = MUSEUM_CONFIG.rooms.find((entry) => entry.id === decor.roomId);
+        assert.ok(room, `${decor.id} references a missing room`);
+        assert.strictEqual(y, 0, `${decor.id} must be grounded on the floor`);
+        const wallClearance = isTable ? 0.85 : 0.7;
+        assert.ok(x > room.bounds.minX + wallClearance && x < room.bounds.maxX - wallClearance, `${decor.id} intersects a side wall`);
+        assert.ok(z > room.bounds.minZ + wallClearance && z < room.bounds.maxZ - wallClearance, `${decor.id} intersects an end wall`);
+
+        for (const door of MUSEUM_CONFIG.doorways) {
+          if (door.fromRoomId === room.id || door.toRoomId === room.id) {
+            assert.ok(Math.hypot(x - door.position[0], z - door.position[2]) > door.width / 2 + 0.75, `${decor.id} crowds ${door.id}`);
+          }
+        }
+
+        for (const waypoint of MUSEUM_CONFIG.waypoints) {
+          for (const neighborId of waypoint.neighborIds) {
+            const neighbor = MUSEUM_CONFIG.waypoints.find((entry) => entry.id === neighborId);
+            assert.ok(neighbor);
+            const routeClearance = distanceToSegment(x, z, waypoint.position[0], waypoint.position[2], neighbor.position[0], neighbor.position[2]);
+            assert.ok(routeClearance > (isTable ? 1.4 : 1.1), `${decor.id} crowds the ${waypoint.id} route`);
+          }
+        }
+      }
+
+      for (let i = 0; i < allDecor.length; i++) {
+        for (let j = i + 1; j < allDecor.length; j++) {
+          const a = allDecor[i];
+          const b = allDecor[j];
+          if (a.roomId !== b.roomId) continue;
+          assert.ok(Math.hypot(a.position[0] - b.position[0], a.position[2] - b.position[2]) > 1.4,
+            `${a.id} and ${b.id} overlap`);
+        }
+      }
+    });
+
+    test("visitors face nearby artwork without occupying its direct viewing line", () => {
+      for (const visitor of MUSEUM_DECOR.visitors) {
+        const target = MUSEUM_CONFIG.artworkSlots.find((slot) => slot.id === visitor.targetSlotId);
+        assert.ok(target, `${visitor.id} has no target artwork`);
+        assert.strictEqual(target.roomId, visitor.roomId);
+        const distance = Math.hypot(visitor.position[0] - target.position[0], visitor.position[2] - target.position[2]);
+        assert.ok(distance > 2.5 && distance < 5, `${visitor.id} is too close to or far from its artwork`);
+        const lateralOffset = target.rotation[1] === 0
+          ? Math.abs(visitor.position[0] - target.position[0])
+          : Math.abs(visitor.position[2] - target.position[2]);
+        assert.ok(lateralOffset >= 1.4, `${visitor.id} blocks a direct artwork sightline`);
+      }
     });
   });
 

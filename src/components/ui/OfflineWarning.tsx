@@ -2,22 +2,19 @@
 import React, { useState, useEffect } from "react";
 
 export function OfflineWarning() {
-    // Initialize state lazily without triggering synchronous render cascades in effect
-    const [isOffline, setIsOffline] = useState(() => {
-        if (typeof window !== "undefined" && typeof navigator !== "undefined") {
-            return !navigator.onLine;
-        }
-        return false;
-    });
+    const [isOffline, setIsOffline] = useState(false);
 
     useEffect(() => {
         const handleOnline = () => setIsOffline(false);
         const handleOffline = () => setIsOffline(true);
+        let active = true;
+        queueMicrotask(() => { if (active) setIsOffline(!navigator.onLine); });
 
         window.addEventListener("online", handleOnline);
         window.addEventListener("offline", handleOffline);
 
         return () => {
+            active = false;
             window.removeEventListener("online", handleOnline);
             window.removeEventListener("offline", handleOffline);
         };

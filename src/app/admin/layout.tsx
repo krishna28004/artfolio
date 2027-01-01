@@ -10,6 +10,7 @@ import {
   CreditCard,
   Image,
   Inbox,
+  Flag,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -25,6 +26,10 @@ const navGroups = [
       { href: "/admin", label: "Overview", icon: LayoutDashboard },
       { href: "/admin/commissions", label: "Commission queue", icon: Inbox },
       { href: "/admin/artworks", label: "Artwork catalog", icon: Image },
+      { href: "/admin/support", label: "Member support", icon: Inbox },
+      { href: "/admin/applications", label: "Artist admission", icon: Inbox },
+      { href: "/admin/comments", label: "Review comments", icon: Flag },
+      { href: "/admin/reports", label: "Artist reports", icon: Flag },
     ],
   },
   {

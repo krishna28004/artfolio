@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { consumeCommissionChallenge, getCommissionEmailRedis } from "@/features/commission/server/email-challenge-store";
-import { commissionEmailDigest, createCommissionVerification, COMMISSION_VERIFICATION_COOKIE, COMMISSION_VERIFICATION_SECONDS, normalizedCommissionEmail } from "@/features/commission/server/email-verification";
-import { checkDistributedRateLimit, getClientIp } from "@/shared/utils/rate-limit";
+import { createCommissionVerification, COMMISSION_VERIFICATION_COOKIE, COMMISSION_VERIFICATION_SECONDS, normalizedCommissionEmail } from "@/features/commission/server/email-verification";
+import { commissionEmailLimit } from "@/features/commission/server/email-limit";
 
 const noStore = { "Cache-Control": "private, no-store" };
 
@@ -21,13 +21,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, message: "Email verification is not configured yet." }, { status: 503, headers: noStore });
   }
   try {
-    const [ipLimit, emailLimit] = await Promise.all([
-      checkDistributedRateLimit(`commission_email_verify_ip:${getClientIp(request)}`, 15, 15 * 60 * 1000),
-      checkDistributedRateLimit(`commission_email_verify_address:${commissionEmailDigest(email)}`, 8, 15 * 60 * 1000),
-    ]);
-    if (!ipLimit.success || !emailLimit.success) {
-      return NextResponse.json({ success: false, message: "Too many attempts. Please request a new code later." }, { status: 429, headers: noStore });
-    }
+    const blocked = await commissionEmailLimit(request, email, "verify");
+    if (blocked) return blocked;
     // GETDEL consumes the code atomically, so a code can only be tried once.
     if (!(await consumeCommissionChallenge(redis, challengeId, email, code))) {
       return NextResponse.json({ success: false, message: "The code is invalid or expired. Request a new code and try again." }, { status: 401, headers: noStore });

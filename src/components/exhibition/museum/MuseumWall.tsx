@@ -1,5 +1,6 @@
 "use client";
 
+import { walnut } from "./Finishes";
 import React, { useMemo } from "react";
 import * as THREE from "three";
 import {
@@ -14,40 +15,27 @@ interface MuseumWallProps {
 export function MuseumWall({}: MuseumWallProps = {}) {
   // Reusable PBR Wall & Skirting Materials
   const materials = useMemo(() => {
+    const map = walnut();
+    const panel = (color: string) => new THREE.MeshBasicMaterial({name:"wood-panel",map,color});
     return {
-      "charcoal-matte": new THREE.MeshStandardMaterial({
-        color: "#212326",
-        roughness: 0.88,
-        metalness: 0.04,
-      }),
-      "deep-slate": new THREE.MeshStandardMaterial({
-        color: "#181a1d",
-        roughness: 0.85,
-        metalness: 0.08,
-      }),
-      "muted-teal": new THREE.MeshStandardMaterial({
-        color: "#1a2527",
-        roughness: 0.88,
-        metalness: 0.05,
-      }),
-      "warm-grey": new THREE.MeshStandardMaterial({
-        color: "#2c2a27",
-        roughness: 0.9,
-        metalness: 0.03,
-      }),
+      "charcoal-matte": panel("#ffebdd"),
+      "deep-slate": panel("#edd9cc"),
+      "muted-teal": panel("#f5eadd"),
+      "warm-grey": panel("#fff9e5"),
       skirting: new THREE.MeshStandardMaterial({
-        color: "#121314",
+        color: "#292824",
         roughness: 0.45,
         metalness: 0.25,
       }),
       accentTrim: new THREE.MeshStandardMaterial({
-        color: "#26231f",
+        color: "#51483c",
         roughness: 0.5,
         metalness: 0.4,
       }),
     };
   }, []);
 
+  React.useEffect(() => () => materials["deep-slate"].map?.dispose(), [materials]);
   const wallThickness = MUSEUM_CONFIG.constants.wallThickness; // 0.3m
   const skirtingHeight = 0.28;
   const skirtingThickness = wallThickness + 0.05; // 0.35m (protrudes 2.5cm on each face)

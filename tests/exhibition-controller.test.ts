@@ -100,7 +100,9 @@ function tick(count = 1, delta = 1 / 60) {
   for (let i = 0; i < count; i++) frame({ camera }, delta);
 }
 function key(type: string, code: string) {
-  window.dispatchEvent(new window.KeyboardEvent(type, { code }));
+  const event = new window.KeyboardEvent(type, { code, cancelable: true });
+  window.dispatchEvent(event);
+  return event;
 }
 
 test("parent rerender with equivalent spawn preserves collision-resolved position and input", async () => {
@@ -175,6 +177,25 @@ for (const event of ["blur", "visibilitychange", "pointerlockchange"]) {
   });
 }
 
+test("stride phase pauses at walls and in midair", async () => {
+  const pose: { current: null | { phase: number; airborne: boolean } } = { current: null };
+  await render({ playerPoseRef: pose });
+  key("keydown", "KeyS");
+  tick(100);
+  const atWall = pose.current!.phase;
+  assert.ok(atWall > Math.PI);
+  tick(20);
+  assert.equal(pose.current!.phase, atWall);
+  key("keyup", "KeyS");
+  key("keydown", "KeyW");
+  key("keydown", "Space");
+  tick(12);
+  assert.equal(pose.current!.airborne, true);
+  assert.equal(pose.current!.phase, atWall);
+  tick(60);
+  assert.ok(pose.current!.phase > atWall);
+});
+
 test("controller replacement restores visit pose instead of spawning again", async () => {
   const pose = { current: null };
   await render({ playerPoseRef: pose, key: "first" });
@@ -225,6 +246,53 @@ test("desktop arrows, sprint and diagonal input keep predictable speeds", async 
   assert.ok(straight > 3 && straight < 3.5);
   assert.ok(Math.abs(diagonal - straight) < 1e-8);
   assert.ok(Math.abs(sprint / straight - 5.8 / 3.5) < 1e-8);
+});
+
+test("Space jumps during walking, prevents page scroll, and does not auto-bounce while held", async () => {
+  await render();
+  const start = camera.position.clone();
+  key("keydown", "KeyW");
+  const jumpEvent = key("keydown", "Space");
+  assert.equal(jumpEvent.defaultPrevented, true, "Space must not scroll the page while the exhibition is active");
+
+  tick(20);
+  assert.ok(camera.position.y > start.y + 0.5, `Expected visible jump height, got ${camera.position.y}`);
+  assert.ok(camera.position.z < start.z - 0.5, "Walking should continue during the jump");
+
+  // The held key is consumed once; it must not trigger another jump on landing.
+  tick(60);
+  assert.ok(Math.abs(camera.position.y - start.y) < 0.02, `Expected a grounded landing, got ${camera.position.y}`);
+  key("keyup", "Space");
+  key("keyup", "KeyW");
+});
+
+test("Space keeps its normal activation behavior when a gallery button is focused", async () => {
+  await render();
+  const button = document.createElement("button");
+  document.body.append(button);
+  button.focus();
+
+  const spaceEvent = key("keydown", "Space");
+  tick(20);
+  assert.equal(spaceEvent.defaultPrevented, false);
+  assert.ok(Math.abs(camera.position.y - 1.65) < 1e-9);
+
+  button.remove();
+});
+
+test("Space also jumps without interrupting a floor-directed walk", async () => {
+  await render();
+  walkTo.active = true;
+  walkTo.x = 0;
+  walkTo.z = 20;
+
+  key("keydown", "Space");
+  tick(12);
+
+  assert.equal(walkTo.active, true);
+  assert.ok(camera.position.z < 27, "Floor-directed walking should continue");
+  assert.ok(camera.position.y > 1.65, "The jump should work during floor-directed walking");
+  key("keyup", "Space");
 });
 
 test("pointer-lock denial from explicit canvas click leaves controls and camera usable", async () => {
@@ -402,4 +470,37 @@ test("desktop locked mouse-look clamps pitch, preserves position and restores ra
   await render(); tick(30);
   assert.deepEqual(camera.quaternion.toArray(), orientation);
   assert.ok(camera.position.distanceTo(before) < 1e-9);
+});
+
+test("tables block walking, support landing, and allow stepping back to the floor", async () => {
+  await render({ initialPosition: [6.3,1.65,21.7] });
+  key("keydown","KeyW");
+  tick(35);
+  assert.ok(camera.position.z > 20.9, "cannot walk through the entrance table");
+  key("keydown","Space");
+  tick(17);
+  key("keyup","KeyW");
+  key("keyup","Space");
+  tick(65);
+  assert.ok(Math.abs(camera.position.y-1.65-collision.TABLE_HEIGHT)<.03, "stable tabletop landing");
+  key("keydown","KeyS");
+  tick(55);
+  assert.ok(Math.abs(camera.position.y-1.65)<.03, "step down under gravity");
+  key("keyup","KeyS");
+});
+
+test("sprinting jumps across a rotated table at 20, 30 and 60 fps", async () => {
+  await render({ initialPosition: [6.3,1.65,10.4] });
+  for (const hz of [20,30,60]) {
+    camera.position.set(6.3,1.65,10.4);
+    key("keydown","ShiftLeft");
+    key("keydown","KeyW");
+    key("keydown","Space");
+    tick(hz,1/hz);
+    assert.ok(camera.position.z < 7.45, "cleared long side at "+hz);
+    key("keyup","KeyW");
+    key("keyup","ShiftLeft");
+    key("keyup","Space");
+    tick(hz,1/hz);
+  }
 });

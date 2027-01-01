@@ -5,7 +5,8 @@ import Link from "next/link";
 
 type TrackingData = {
   checkoutUrl: string | null;
-  commission: { request_reference: string; status: string; name: string; size: string; budget: string;
+  checkoutEnabled: boolean;
+  commission: { expires_at: string | null; request_reference: string; status: string; name: string; size: string; budget: string;
     deadline: string | null; message: string; price: number | null; currency: string;
     quote_scope: string | null; quote_terms: string | null; estimated_delivery_at: string | null;
     quote_version: number; accepted_quote_version: number | null; revision_allowance: number };
@@ -20,6 +21,19 @@ export default function CommissionTrackingPage({ params }: { params: Promise<{ i
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [feedback, setFeedback] = useState("");
+
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setNow(Date.now()));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+  const expiry = Date.parse(data?.commission.expires_at || "");
+  const expired = !Number.isFinite(expiry) || expiry <= now;
+  useEffect(() => {
+    if (expired) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(expiry - Date.now() + 50, 2_000_000_000));
+    return () => window.clearTimeout(timer);
+  }, [expired, expiry]);
 
   const reload = async () => {
     const response = await fetch(`/api/commission/track?id=${encodeURIComponent(id)}`, { cache: "no-store" });
@@ -54,7 +68,7 @@ export default function CommissionTrackingPage({ params }: { params: Promise<{ i
     finally { setBusy(false); }
   };
 
-  return <main className="min-h-screen bg-background text-text px-5 py-16">
+  return <div className="min-h-screen bg-background text-text px-5 py-16">
     <div className="max-w-3xl mx-auto space-y-8">
       <Link href="/" className="text-primary text-xs uppercase tracking-widest">← Artfolio</Link>
       <header><p className="text-primary text-xs uppercase tracking-widest">Private commission tracking</p>
@@ -72,12 +86,15 @@ export default function CommissionTrackingPage({ params }: { params: Promise<{ i
             <p>Scope: {data.commission.quote_scope}</p><p>Terms: {data.commission.quote_terms}</p>
             <p>Included revisions: {data.commission.revision_allowance}</p>
             {data.commission.estimated_delivery_at && <p>Estimated delivery: {new Date(data.commission.estimated_delivery_at).toLocaleDateString()}</p>}
-            {data.commission.status === "quote_sent" && <div className="flex gap-3 pt-2">
-              <button disabled={busy} onClick={() => void act("accept_quote")} className="border border-primary text-primary px-4 py-2 disabled:opacity-50">Accept quote</button>
+            {["quote_sent", "approved", "payment_pending"].includes(data.commission.status) && <p role="status" className="text-sm text-primary">
+              {expired ? "This offer has expired. Message the artist below to request a fresh quote." : !data.checkoutEnabled ? "Online checkout is paused. You can still discuss this quote with the artist below." : "Valid until " + new Date(expiry).toLocaleString()}
+            </p>}
+            {data.commission.status === "quote_sent" && !expired && <div className="flex gap-3 pt-2">
+              {data.checkoutEnabled && <button disabled={busy} onClick={() => void act("accept_quote")} className="border border-primary text-primary px-4 py-2 disabled:opacity-50">Accept quote</button>}
               <button disabled={busy} onClick={() => void act("decline_quote")} className="border border-white/25 px-4 py-2 disabled:opacity-50">Decline</button>
             </div>}
           </div>}
-          {data.checkoutUrl && <Link href={data.checkoutUrl} className="inline-block border border-primary text-primary px-4 py-2">Proceed to secure checkout</Link>}
+          {!expired && data.checkoutUrl && <Link href={data.checkoutUrl} className="inline-block border border-primary text-primary px-4 py-2">Proceed to secure checkout</Link>}
         </section>
         <section className="border border-white/15 p-6 space-y-4">
           <h2 className="font-serif text-2xl">Message the studio</h2>
@@ -110,5 +127,5 @@ export default function CommissionTrackingPage({ params }: { params: Promise<{ i
         </section>
       </>}
     </div>
-  </main>;
+  </div>;
 }

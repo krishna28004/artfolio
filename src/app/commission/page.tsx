@@ -3,6 +3,9 @@ import { CommissionForm } from "@/components/commission/CommissionForm";
 import { CommissionAuth } from "@/components/commission/CommissionAuth";
 import { CommissionAccount } from "@/components/commission/CommissionAccount";
 import { getVerifiedCommissionCustomer } from "@/features/commission/server/customer-auth";
+import { membersEnabled } from "@/features/members/server/gates";
+import { redirect } from "next/navigation";
+import Link from "next/link";
 
 interface PageProps {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -14,9 +17,10 @@ export default async function CommissionPage({ searchParams }: PageProps) {
 
   const customer = await getVerifiedCommissionCustomer();
   const customerEmail = customer?.email || "";
+  if (membersEnabled() && !customerEmail) redirect("/profile?next=commission&ref=" + encodeURIComponent(artworkRef));
   const acceptingRequests = await isCommissionIntakeEnabled();
   return (
-    <main className="flex-1 flex flex-col bg-background text-text min-h-screen">
+    <div className="flex-1 flex flex-col bg-background text-text min-h-screen">
       <div className="w-full max-w-[800px] mx-auto px-4 sm:px-6 pt-24 pb-28 md:pt-32 md:pb-36 flex flex-col">
         {/* Minimal Hero Header */}
         <header className="text-center mb-12 md:mb-16">
@@ -32,10 +36,10 @@ export default async function CommissionPage({ searchParams }: PageProps) {
         </header>
 
         {customerEmail ? <>
-          <CommissionAccount email={customerEmail} />
-          <CommissionForm initialReference={artworkRef} acceptingRequests={acceptingRequests} customerEmail={customerEmail} />
+          {membersEnabled() ? <p className="mb-8 text-sm text-muted">Signed in as {customerEmail}. <Link href="/profile" className="text-primary underline">View profile</Link></p> : <CommissionAccount email={customerEmail} />}
+          <CommissionForm initialReference={artworkRef} acceptingRequests={acceptingRequests} customerEmail={customerEmail} member={!!customer?.userId} />
         </> : <CommissionAuth acceptingRequests={acceptingRequests} />}
       </div>
-    </main>
+    </div>
   );
 }

@@ -52,8 +52,8 @@ try {
   await click('article a[href="/artwork/luminous-veil"]');
   await until(() => evaluate("location.pathname==='/artwork/luminous-veil'&&document.querySelector('h1')?.textContent==='Luminous Veil'"), "artwork detail header");
   const detailMs = Date.now() - detailStart;
-  assert.equal(await evaluate("document.querySelector('main')?.innerText.includes('A4 Sheet')"), true, "dedicated detail displays A4");
-  assert.equal(await evaluate("document.querySelector('main')?.innerText.includes('A3 Sheet')"), false, "dedicated detail no longer displays A3");
+  const dimensions = await evaluate("fetch('/api/artworks/luminous-veil').then(r=>r.json()).then(r=>r.data.dimensions)");
+  assert.ok(dimensions && (await evaluate("document.querySelector('main')?.innerText")).includes(dimensions), "detail matches saved dimensions");
   assert.equal(await evaluate("document.querySelector('main')?.innerText.includes('striking portrait')"), true, "description is available with the title");
   await until(() => evaluate("[...document.querySelectorAll('main img')].some(i=>i.alt.includes('Luminous Veil')&&i.complete&&i.naturalWidth>0)"), "full artwork image");
   assert.equal(await evaluate("!!document.querySelector('[aria-label=\"Loading full-resolution artwork\"]')"), false, "image loader leaves after image load");

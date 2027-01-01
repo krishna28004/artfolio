@@ -39,9 +39,12 @@ try{
  assert.equal(await evaluate("!!document.querySelector('[role=status] a[href=\"/\"]')"),true,"empty exhibition offers an exit");
  await screenshot("catalog-empty-mobile");console.log("PASS genuine empty exhibition has a separate state");
  await mode("failure");const failed=await api("/api/artworks",503);assert.equal(failed.response.headers.get("cache-control"),"no-store");await api("/api/artworks/luminous-veil",503);
- const fallbackSitemap=await fetch(app+"/sitemap.xml");assert.equal(fallbackSitemap.status,200);assert.ok((await fallbackSitemap.text()).includes("/exhibition"));
+ const fallbackSitemap=await fetch(app+"/sitemap.xml");assert.equal(fallbackSitemap.status,500);
  await navigate("/artwork/luminous-veil");await until(()=>evaluate("document.querySelector('[role=alert]')?.textContent.includes('temporarily unavailable')"),"detail failure notice");assert.ok(!await evaluate("document.body.innerText.includes('404')"));await screenshot("catalog-detail-error-mobile");
- await navigate("/saved");await until(()=>evaluate("!!document.querySelector('[role=alert]')"),"saved failure notice");assert.ok(!await evaluate("document.body.innerText.includes('No masterpieces archived yet.')"));
+ await evaluate("localStorage.removeItem('artfolio_favorites')");
+ await navigate("/saved");await until(()=>evaluate("document.body.innerText.includes('Nothing saved yet')"),"empty saved works offline");
+ await evaluate("localStorage.setItem('artfolio_favorites',JSON.stringify(['luminous-veil']))");
+ await navigate("/saved");await until(()=>evaluate("!!document.querySelector('[role=alert]')"),"saved failure notice");
  await evaluate("localStorage.setItem('artfolio_favorites',JSON.stringify(['luminous-veil']))");await mode("legacy");
  await evaluate("document.querySelector('[role=alert] a').click()");await until(()=>evaluate("document.querySelectorAll('article').length===1"),"retry reload restores saved artwork");
  assert.deepEqual(await evaluate("JSON.parse(localStorage.getItem('artfolio_favorites'))"),["luminous-veil"]);

@@ -78,6 +78,15 @@ test("AAL1 session cannot read privileged records, while bootstrap remains scope
  const response=await ownerList(new NextRequest("http://localhost/api/admin/commissions?status=auth"));
  assert.equal(response.status,200);assert.deepEqual(await response.json(),{success:true});
 });
+test("admin origin check accepts the request Host when Next normalizes its URL",async()=>{
+ const headers={host:"127.0.0.1:3227",origin:"http://127.0.0.1:3227","x-admin-secret":process.env.ADMIN_API_SECRET!};
+ const sameHost=new NextRequest("http://localhost:3227/api/admin/session",{method:"POST",headers});
+ assert.equal((await verifyAdminAuth(sameHost)).authorized,true);
+ for(const origin of ["http://other.example", "https://127.0.0.1:3227", "null"]){
+  const foreign=new NextRequest("http://localhost:3227/api/admin/session",{method:"POST",headers:{...headers,origin}});
+  assert.equal((await verifyAdminAuth(foreign)).authorized,false);
+ }
+});
 test("revoked or unverifiable owner sessions fail even during MFA bootstrap",async()=>{
  for(const o of [{active:false},{sessionError:true},{claimsError:true},{claimsOwner:randomUUID()},{claimsSession:"forged"}]){
   authFixture(o);assert.equal((await verifyAdminAuth(undefined,{requireMfa:false})).authorized,false);

@@ -1,5 +1,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   isValid3DPosition,
   isValid3DRotation,
@@ -250,5 +252,25 @@ describe("Virtual Exhibition — 3D Geometry, Validation & Architecture Tests", 
       assert.deepStrictEqual(domain.rotation3D, [0, 1.57, 0]);
       assert.strictEqual(domain.wallIdentifier, "custom-wall");
     });
+  });
+
+  test("visitor models stay self-contained and within the download budget", () => {
+    let totalBytes = 0;
+    for (const name of ["sketcher", "viewer", "reader"]) {
+      const file = readFileSync(join(process.cwd(), "public", "models", "exhibition", `${name}.glb`));
+      assert.equal(file.toString("ascii", 0, 4), "glTF", `${name} is not a GLB`);
+      assert.equal(file.readUInt32LE(4), 2, `${name} is not glTF 2.0`);
+      assert.equal(file.readUInt32LE(8), file.length, `${name} has a truncated GLB header`);
+      const jsonLength = file.readUInt32LE(12);
+      const gltf = JSON.parse(file.toString("utf8", 20, 20 + jsonLength)) as {
+        images?: Array<{ uri?: string; bufferView?: number }>;
+      };
+      assert.ok(gltf.images?.length, `${name} is missing textures`);
+      assert.ok(gltf.images.every((image) => image.bufferView !== undefined && !image.uri),
+        `${name} depends on external texture downloads`);
+      assert.ok(file.length < 1024 * 1024, `${name} exceeds the visitor download budget`);
+      totalBytes += file.length;
+    }
+    assert.ok(totalBytes < 4 * 1024 * 1024, "visitor model bundle exceeds 4 MiB");
   });
 });

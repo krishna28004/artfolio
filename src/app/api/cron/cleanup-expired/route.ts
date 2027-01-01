@@ -44,6 +44,7 @@ export async function POST(req: NextRequest) {
         updated_at: nowIso,
       })
       .in("id", expiredIds)
+      .lt("expires_at", nowIso)
       .in("status", ["approved", "payment_pending"])
       .select("id, status");
 
@@ -53,19 +54,26 @@ export async function POST(req: NextRequest) {
     }
 
     // 4. Audit Log
-    try {
-      for (const rec of updated || []) {
-        await supabaseAdmin.from("audit_logs").insert({
+    let incomplete = false;
+    for (const rec of updated || []) {
+      try {
+        const { error } = await supabaseAdmin.from("audit_logs").insert({
           actor: "cron_engine",
           action: "commission_expired",
           target_type: "commission",
           target_id: rec.id,
           metadata: { executionTime: nowIso },
         });
+        if (error) throw error;
+      } catch (auditErr) {
+        incomplete = true;
+        logSecurityFailure("[AUDIT_LOG_WARN]", auditErr);
       }
-    } catch (auditErr) {
-      logSecurityFailure("[AUDIT_LOG_WARN] Failed to write cron audit logs:", auditErr);
     }
+    if (incomplete) return NextResponse.json({
+      success: false, count: updated?.length || 0,
+      message: "Expiry completed but audit reconciliation is required.",
+    }, { status: 503 });
 
     return NextResponse.json({
       success: true,

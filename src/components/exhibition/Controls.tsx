@@ -10,7 +10,7 @@ import {
 import * as THREE from "three";
 import { ARTWORKS, GalleryArtwork } from "./GalleryScene";
 import { VISITOR_BOUNDS } from "@/features/artwork/utils/exhibition-validation";
-import { moveWithCollision, hasLineOfSight, isPositionWalkable, DEFAULT_COLLISION_CONFIG } from "./physics/collision";
+import { tableSupport, TABLE_HEIGHT, moveWithCollision, hasLineOfSight, isPositionWalkable, DEFAULT_COLLISION_CONFIG } from "./physics/collision";
 import {
   touchMovementState,
   touchLookState,
@@ -23,11 +23,19 @@ import {
 export const WALK_SPEED = 3.5;
 export const SPRINT_SPEED = 5.8;
 export const BASE_EYE_HEIGHT = 1.65;
+const JUMP_VELOCITY = 6.05;
+const JUMP_GRAVITY = 16.5;
 const BOUNDARY = VISITOR_BOUNDS;
 const DEFAULT_SPAWN: [number, number, number] = [0, 1.65, 27];
 const MOVEMENT_KEYS = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 
 export interface PlayerPose {
+  phase?: number;
+  pace?: number;
+  jump?: number;
+  floor?: number;
+  airborne?: boolean;
+  cameraOffset?: boolean;
   position: THREE.Vector3;
   quaternion: THREE.Quaternion;
 }
@@ -92,6 +100,15 @@ export function Controls({
   const mouseSensitivityRef = useRef(mouseSensitivity);
   const keys = useRef<Set<string>>(new Set());
   const velocity = useRef(new THREE.Vector3());
+  const vectors = useRef({
+    forward: new THREE.Vector3(), right: new THREE.Vector3(),
+    input: new THREE.Vector3(), toArt: new THREE.Vector3(),
+  });
+  const jumpRequested = useRef(false);
+  const jumpVelocity = useRef(0);
+  const floor = useRef(0);
+  const jumpOffset = useRef(0);
+  const isGrounded = useRef(true);
   const localPoseRef = useRef<PlayerPose | null>(null);
   const poseRef = playerPoseRef ?? localPoseRef;
   const spawnRef = useRef(initialPosition);
@@ -109,6 +126,7 @@ export function Controls({
     isModalOpenRef.current = isModalOpen;
     keys.current.clear();
     velocity.current.set(0, 0, 0);
+    jumpRequested.current = false;
     movementState.forward = movementState.backward = movementState.left = movementState.right = false;
     walkToTarget.active = false;
     resetAllTouchInput();
@@ -131,7 +149,7 @@ export function Controls({
 
   const isPointerLocked = useRef(false);
   const lastFocusCheck = useRef(0);
-  const headBobTimer = useRef(0);
+
   const currentlyFocusedId = useRef<string | null>(null);
 
   // Setup keyboard input listeners and focus cleanup
@@ -139,6 +157,7 @@ export function Controls({
     const clearInputs = () => {
       keys.current.clear();
       velocity.current.set(0, 0, 0);
+      jumpRequested.current = false;
       walkToTarget.active = false;
       movementState.forward = false;
       movementState.backward = false;
@@ -148,15 +167,23 @@ export function Controls({
     };
 
     const down = (e: KeyboardEvent) => {
+      const activeElement = document.activeElement as HTMLElement | null;
       // Ignore if modal is open or user is typing in an input or textarea
       if (
         isModalOpenRef.current ||
-        document.activeElement?.tagName === "INPUT" ||
-        document.activeElement?.tagName === "TEXTAREA" ||
-        document.activeElement?.tagName === "SELECT" ||
-        (document.activeElement as HTMLElement | null)?.isContentEditable
+        activeElement?.tagName === "INPUT" ||
+        activeElement?.tagName === "TEXTAREA" ||
+        activeElement?.tagName === "SELECT" ||
+        activeElement?.isContentEditable ||
+        (e.code === "Space" && activeElement?.matches("button, a[href], [role='button'], summary"))
       ) {
         return;
+      }
+
+      if (e.code === "Space") {
+        // Space is both the jump control and the browser's page-scroll key.
+        e.preventDefault();
+        if (!e.repeat) jumpRequested.current = true;
       }
 
       // Prevent accidental browser scrolling from movement keys only while active
@@ -209,12 +236,15 @@ export function Controls({
       }
     };
 
+    const requestJump = () => { if (!isModalOpenRef.current) jumpRequested.current = true; };
+    window.addEventListener("gallery-jump", requestJump);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", handleBlur);
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
+      window.removeEventListener("gallery-jump", requestJump);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", handleBlur);
@@ -355,6 +385,10 @@ export function Controls({
     const safeDelta = Number.isFinite(delta) ? Math.max(0, Math.min(delta, 0.05)) : 0;
     const pose = poseRef.current;
     if (!pose) return;
+    if (pose.cameraOffset) {
+      cam.position.copy(pose.position);
+      pose.cameraOffset = false;
+    }
     if (![cam.position.x, cam.position.y, cam.position.z].every(Number.isFinite)) {
       cam.position.copy(pose.position);
       velocity.current.set(0, 0, 0);
@@ -369,6 +403,14 @@ export function Controls({
     const rememberPose = () => {
       if ([cam.position.x, cam.position.y, cam.position.z].every(Number.isFinite)
         && (useLegacyHall || isPositionWalkable({ x: cam.position.x, z: cam.position.z }, DEFAULT_COLLISION_CONFIG.playerRadius - 1e-7))) {
+        // Use resolved displacement so feet, audio and eye motion agree at walls.
+        const distance = Math.hypot(cam.position.x - pose.position.x, cam.position.z - pose.position.z);
+        const travel = distance <= .32 && isGrounded.current ? distance : 0;
+        pose.pace = THREE.MathUtils.damp(pose.pace ?? 0, travel / Math.max(.001, safeDelta), 12, safeDelta);
+        pose.phase = (pose.phase ?? 0) + travel * Math.PI * 2 / (1.68 + .33 * pose.pace);
+        pose.jump = jumpOffset.current;
+        pose.floor = floor.current;
+        pose.airborne = !isGrounded.current;
         pose.position.copy(cam.position);
         pose.quaternion.copy(cam.quaternion);
       } else {
@@ -427,13 +469,13 @@ export function Controls({
       }
 
       if (nearest && !walkToTarget.active) {
-        const dirToArt = new THREE.Vector3(
+        const dirToArt = vectors.current.toArt.set(
           nearest.position[0] - cam.position.x,
           nearest.position[1] - cam.position.y,
           nearest.position[2] - cam.position.z
         ).normalize();
 
-        const forward = new THREE.Vector3();
+        const forward = vectors.current.forward;
         cam.getWorldDirection(forward);
 
         const dot = forward.dot(dirToArt);
@@ -456,6 +498,38 @@ export function Controls({
         }
       }
     }
+
+    const previousHeight = jumpOffset.current;
+    if (jumpRequested.current) {
+      if (isGrounded.current) {
+        jumpVelocity.current = JUMP_VELOCITY;
+        isGrounded.current = false;
+      }
+      // Consume each key press once; holding Space does not auto-bounce.
+      jumpRequested.current = false;
+    }
+    if (!isGrounded.current) {
+      jumpOffset.current += (jumpVelocity.current - .5*JUMP_GRAVITY*safeDelta)*safeDelta;
+      jumpVelocity.current -= JUMP_GRAVITY * safeDelta;
+      if (jumpOffset.current <= 0) {
+        jumpOffset.current = 0;
+        jumpVelocity.current = 0;
+        isGrounded.current = true;
+      }
+    }
+
+    const resolveTable = () => {
+      if (useLegacyHall) return;
+      const top = tableSupport(cam.position, Math.max(previousHeight,jumpOffset.current));
+      if (top === TABLE_HEIGHT && jumpOffset.current <= top && jumpVelocity.current <= 0) {
+        jumpOffset.current = top;
+        jumpVelocity.current = 0;
+        isGrounded.current = true;
+      } else if (top === 0 && floor.current > 0 && jumpOffset.current > 0) {
+        isGrounded.current = false;
+      }
+      floor.current = top;
+    };
 
     // --- Double-click / tap walk-to logic with collision safety ---
     if (walkToTarget.active) {
@@ -492,20 +566,21 @@ export function Controls({
         }
       }
 
-      cam.position.y = THREE.MathUtils.damp(cam.position.y, BASE_EYE_HEIGHT, 5, safeDelta);
+      resolveTable();
+      cam.position.y = BASE_EYE_HEIGHT + jumpOffset.current;
       rememberPose();
       return;
     }
 
     // --- Manual First-Person Movement (WASD / Arrows / Shift Sprint) ---
-    const forward = new THREE.Vector3();
-    const right = new THREE.Vector3();
+    const forward = vectors.current.forward;
+    const right = vectors.current.right;
     cam.getWorldDirection(forward);
     forward.y = 0;
     forward.normalize();
-    right.crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    right.set(-forward.z, 0, forward.x);
 
-    const inputDir = new THREE.Vector3();
+    const inputDir = vectors.current.input.set(0, 0, 0);
     if (k.has("KeyW") || k.has("ArrowUp") || m.forward) inputDir.add(forward);
     if (k.has("KeyS") || k.has("ArrowDown") || m.backward) inputDir.sub(forward);
     if (k.has("KeyA") || k.has("ArrowLeft") || m.left) inputDir.sub(right);
@@ -535,7 +610,7 @@ export function Controls({
     }
 
     // Frame-rate independent exponential acceleration & deceleration
-    const decayRate = hasInput ? 14.0 : 16.0;
+    const decayRate = hasInput ? 11 : 16;
     const damp = 1.0 - Math.exp(-decayRate * safeDelta);
 
     velocity.current.x += (targetVelX - velocity.current.x) * damp;
@@ -564,19 +639,18 @@ export function Controls({
       velocity.current.z = col.resolvedVelocity.z;
     }
 
+    resolveTable();
     // --- Subtle Walking Head-Bob Effect ---
     const moveSpeed = Math.hypot(velocity.current.x, velocity.current.z);
-    if (!prefersReducedMotion && moveSpeed > 0.2) {
-      const bobFreq = isSprinting ? 12.0 : 8.5;
-      headBobTimer.current += safeDelta * bobFreq;
-      const bobAmp = isSprinting ? 0.025 : 0.018; // Max 2.5cm vertical displacement
-      const targetBobY = BASE_EYE_HEIGHT + Math.sin(headBobTimer.current) * bobAmp;
+    if (!prefersReducedMotion && isGrounded.current && moveSpeed > 0.2) {
+      const bobAmp = (isSprinting ? 0.010 : 0.005) * Math.min(1, moveSpeed / targetSpeed);
+      const targetBobY = BASE_EYE_HEIGHT + jumpOffset.current + Math.cos(2 * (pose.phase ?? 0)) * bobAmp;
       cam.position.y = THREE.MathUtils.damp(cam.position.y, targetBobY, 12, safeDelta);
     } else {
-      cam.position.y = THREE.MathUtils.damp(cam.position.y, BASE_EYE_HEIGHT, 8, safeDelta);
+      cam.position.y = THREE.MathUtils.damp(cam.position.y, BASE_EYE_HEIGHT + jumpOffset.current, 8, safeDelta);
     }
     rememberPose();
-  });
+  }, -1);
 
   return null;
 }

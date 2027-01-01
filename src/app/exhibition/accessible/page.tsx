@@ -1,24 +1,24 @@
 import { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { getArtworkCatalog } from "@/features/artwork/services/artwork-service";
+import { getExhibitionCatalog } from "@/features/artwork/services/exhibition-catalog";
 import { CatalogUnavailable } from "@/components/gallery/CatalogUnavailable";
 import { Section } from "@/components/layout/Section";
 
 export const metadata: Metadata = {
   title: "Accessible Exhibition Catalog | ARTfolio",
   description:
-    "A fully accessible, keyboard-navigable 2D archival exhibition of Krishna Kumar's original pencil drawings.",
+    "Browse the current exhibition in a keyboard-friendly, motion-free gallery.",
 };
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 export default async function AccessibleExhibitionPage() {
-  const catalog = await getArtworkCatalog();
-  const artworks = catalog.artworks;
+  const catalog = await getExhibitionCatalog();
+  const artworks = catalog?.artworks ?? [];
 
   return (
-    <main id="main-content" className="flex-1 bg-background text-text min-h-screen py-20">
+    <div className="flex-1 bg-background text-text min-h-screen py-20">
       <Section className="max-w-5xl mx-auto px-6">
         <header className="mb-16 border-b border-outline-variant/20 pb-8">
           <Link
@@ -31,13 +31,13 @@ export default async function AccessibleExhibitionPage() {
             Accessible Exhibition Archive
           </h1>
           <p className="font-sans text-muted text-sm leading-relaxed max-w-2xl">
-            This linear 2D gallery is designed for screen readers, keyboard navigation, and collectors who prefer high-contrast, motion-free presentation of Krishna Kumar&apos;s pencil portraits and studies.
+            The works on view in the virtual gallery, presented in a quiet, motion-free layout.
           </p>
         </header>
 
         <section aria-label="Curated Artworks" className="space-y-20">
-          {catalog.status === "unavailable" && <CatalogUnavailable href="/exhibition/accessible" />}
-          {catalog.status === "empty" && <p role="status" className="text-muted">No artworks are currently published.</p>}
+          {!catalog && <CatalogUnavailable href="/exhibition/accessible" />}
+          {catalog && !artworks.length && <p role="status" className="text-muted">No artworks are currently on view.</p>}
           {artworks.map((art, index) => (
             <article
               key={art.id}
@@ -47,16 +47,16 @@ export default async function AccessibleExhibitionPage() {
               <div className="relative md:col-span-5 aspect-[3/4] bg-surface-lowest overflow-hidden border border-outline-variant/30">
                 <Image
                   src={art.imageUrl}
-                  alt={`Pencil drawing of ${art.title}. ${art.description || ""}`}
+                  alt={`${art.title}. ${art.description || ""}`}
                   fill
                   sizes="(max-width: 768px) 100vw, 40vw"
-                  className="object-cover"
+                  className="object-contain"
                 />
               </div>
 
               <div className="md:col-span-7 space-y-4">
                 <span className="text-[10px] tracking-[0.25em] uppercase text-primary font-sans block">
-                  Archive Piece 0{index + 1}
+                  Work {String(index + 1).padStart(2, "0")}
                 </span>
                 <h2 id={`artwork-title-${art.id}`} className="font-serif text-2xl md:text-3xl text-text font-normal">
                   {art.title}
@@ -68,15 +68,15 @@ export default async function AccessibleExhibitionPage() {
                   </div>
                   <div>
                     <dt className="text-muted uppercase tracking-wider text-[10px]">Year</dt>
-                    <dd className="text-text mt-0.5">{art.year}</dd>
+                    <dd className="text-text mt-0.5">{art.year ?? "Undated"}</dd>
                   </div>
                   <div>
                     <dt className="text-muted uppercase tracking-wider text-[10px]">Medium</dt>
-                    <dd className="text-text mt-0.5">{art.medium || "Pencil on Paper"}</dd>
+                    <dd className="text-text mt-0.5">{art.medium || "Not specified"}</dd>
                   </div>
                   <div>
                     <dt className="text-muted uppercase tracking-wider text-[10px]">Dimensions</dt>
-                    <dd className="text-text mt-0.5">{art.dimensions || "A3 Sheet"}</dd>
+                    <dd className="text-text mt-0.5">{art.dimensions || "Not specified"}</dd>
                   </div>
                 </dl>
 
@@ -100,6 +100,6 @@ export default async function AccessibleExhibitionPage() {
           ))}
         </section>
       </Section>
-    </main>
+    </div>
   );
 }

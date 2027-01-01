@@ -41,8 +41,16 @@ async function evaluate(expression) {
   return result.result.value;
 }
 async function click(selector) {
-  await evaluate(`document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({block:'center'})`);
-  const point = await evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r && {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+  const point = await until(() => evaluate(`(async () => {
+    const node = document.querySelector(${JSON.stringify(selector)});
+    if (!node) return false;
+    await document.fonts.ready;
+    node.scrollIntoView({block:'center',behavior:'instant'});
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const r = node.getBoundingClientRect();
+    const x = r.x+r.width/2, y = r.y+r.height/2;
+    return node.contains(document.elementFromPoint(x,y)) && {x,y};
+  })()`), "unobstructed click " + selector);
   assert.ok(point, `Missing ${selector}`);
   await send("Input.dispatchMouseEvent", { type: "mousePressed", button: "left", clickCount: 1, ...point });
   await send("Input.dispatchMouseEvent", { type: "mouseReleased", button: "left", clickCount: 1, ...point });
@@ -70,6 +78,7 @@ try {
   for (const viewport of [
     { name: "desktop", width: 1440, height: 900, mobile: false },
     { name: "tablet", width: 820, height: 1180, mobile: false },
+    { name: "small-phone", width: 320, height: 680, mobile: true },
     { name: "mobile-portrait", width: 390, height: 844, mobile: true },
     { name: "mobile-landscape", width: 844, height: 390, mobile: true },
   ]) {
@@ -80,6 +89,8 @@ try {
     ] : [] });
     await send("Page.navigate", { url: appUrl });
     await until(() => evaluate("!!document.querySelector('.home-feature-item')"), `${viewport.name} homepage hydration`);
+    await until(() => evaluate("document.querySelector('.artist-portrait img')?.naturalWidth > 0"), "hero image decoded");
+    await evaluate("document.fonts.ready.then(() => true)");
     await delay(900);
     const state = await evaluate(`(() => {
       const title = document.querySelector('h1');
@@ -95,6 +106,8 @@ try {
         title:rect(title), carousel:rect(carousel), dock:rect(dock), portrait:rect(portrait),
         photoSrc:portrait.getAttribute('src'), naturalWidth:portrait.naturalWidth, naturalHeight:portrait.naturalHeight,
         galleryExpanded:galleryToggle.getAttribute('aria-expanded'), galleryHidden:galleryGrid.hidden,
+        labelsFit:[...dock.querySelectorAll('.home-feature-label')].every(label =>
+          label.scrollWidth <= label.clientWidth + 1 && label.getBoundingClientRect().height < 22),
         itemRects:[...dock.querySelectorAll('a')].map(rect) };
     })()`);
     assert.deepEqual(state.links, [["Exhibition", "/exhibition"], ["Learnings", "/learning"],
@@ -107,11 +120,15 @@ try {
     assert.ok(state.portrait.left >= 0 && state.portrait.right <= viewport.width,
       `${viewport.name} artist image stays in the viewport`);
     assert.ok(state.naturalWidth > 0 && state.naturalHeight > 0, `${viewport.name} artist photograph loads`);
-    assert.ok(state.photoSrc.includes("illustratedme.png"), `${viewport.name} uses the requested illustrated artist image`);
+    assert.ok(state.photoSrc.includes("removedbg-hero.webp"), `${viewport.name} uses the current artist portrait`);
     assert.ok(state.itemRects.every((item) => item.right - item.left >= 44 && item.bottom - item.top >= 44),
       `${viewport.name} feature links have touch-friendly targets: ${JSON.stringify(state.itemRects)}`);
-    assert.ok(state.itemRects.every((item, index, items) => index === 0 || item.left >= items[index - 1].right - 1),
-      `${viewport.name} feature links remain in a horizontal row`);
+    assert.ok(state.labelsFit, viewport.name + " labels fit without clipping or wrapping");
+    const columns = viewport.width < 768 ? 2 : 4;
+    state.itemRects.forEach((item, i, items) => {
+      if (i % columns) assert.ok(item.left >= items[i-1].right - 1 && Math.abs(item.top - items[i-1].top) < 2);
+      if (i >= columns) assert.ok(item.top >= items[i-columns].bottom - 1);
+    });
     if (viewport.width >= 1024) {
       assert.ok(state.title.left < state.portrait.left, "desktop copy sits to the left of the portrait");
       assert.ok(state.title.right <= state.portrait.left + 16, "desktop headline does not overlap the portrait");
@@ -119,7 +136,7 @@ try {
     const screenshot = await send("Page.captureScreenshot", { captureBeyondViewport: true });
     const output = path.join(profile, `homepage-${viewport.name}.png`);
     writeFileSync(output, Buffer.from(screenshot.data, "base64"));
-    console.log(`${viewport.name}: horizontal feature dock, artist portrait, carousel and responsive layout passed; screenshot ${output}`);
+    console.log(`${viewport.name}: responsive feature dock, artist portrait, carousel and responsive layout passed; screenshot ${output}`);
   }
 
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -177,12 +194,21 @@ try {
   await click('button[aria-label="Open Menu"]');
   await until(() => evaluate("document.querySelector('#site-menu-panel')?.getAttribute('aria-hidden') === 'false'"), "site menu opens");
   await until(() => evaluate("document.activeElement?.getAttribute('aria-label') === 'Close menu'"), "menu receives focus");
-  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', {key:'Tab', shiftKey:true, bubbles:true}))");
+  async function tab(reverse = false) {
+    for (const type of ["rawKeyDown", "keyUp"]) {
+      await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: reverse ? 8 : 0 });
+    }
+  }
+  await tab(true);
+  assert.ok(await evaluate("document.activeElement.matches('#site-menu-panel a[href=\"/\"]')"), "Shift+Tab reaches the home link");
+  await tab(true);
   assert.equal(await evaluate("document.activeElement === document.querySelector('#site-menu-panel a[href^=mailto]')"), true,
     "Shift+Tab wraps to the last menu link");
-  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', {key:'Tab', bubbles:true}))");
+  await tab();
+  assert.ok(await evaluate("document.activeElement.matches('#site-menu-panel a[href=\"/\"]')"), "Tab wraps to the home link");
+  await tab();
   assert.equal(await evaluate("document.activeElement?.getAttribute('aria-label')"), "Close menu",
-    "Tab wraps to the close control");
+    "Tab returns to the close control");
   const menuSizes = await evaluate(`Array.from(document.querySelectorAll('#site-menu-panel nav a'), a => getComputedStyle(a).fontSize)`);
   assert.equal(new Set(menuSizes).size, 1, "Studio Login must use the same menu type size");
   await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
@@ -200,8 +226,10 @@ try {
   assert.equal(await evaluate("!!document.querySelector('#gallery') && !!document.querySelector('#about')"), true);
   await click('.home-feature-dock a[href="/#about"]');
   await until(() => evaluate("location.hash === '#about'"), "About shortcut navigation");
-  await send("Page.navigate", { url: appUrl });
+  await send("Page.navigate", { url: appUrl + "?from=about" });
+  await until(() => evaluate("location.search === '?from=about' && document.readyState === 'complete'"), "homepage reload");
   await until(() => evaluate(`!!document.querySelector('.home-feature-dock a[href="/learning"]')`), "feature dock");
+  await until(() => evaluate("document.querySelectorAll('.carousel-card').length === 20"), "homepage hydrated before navigation");
   await click('.home-feature-dock a[href="/commission"]');
   await until(() => evaluate("location.pathname === '/commission'"), "Commission dock navigation");
   console.log("feature dock About, Commission and all destination routes passed");
@@ -213,7 +241,8 @@ try {
   assert.equal(await evaluate(`!!document.querySelector('button[aria-label="Pause carousel"]')`), false);
   console.log("reduced motion: static scrollable original artworks, no animation clones");
   await evaluate("localStorage.removeItem('artfolio_favorites')");
-  await send("Page.navigate", { url: appUrl });
+  await send("Page.navigate", { url: appUrl + "?from=saved" });
+  await until(() => evaluate("location.search === '?from=saved' && document.readyState === 'complete'"), "saved test reload");
   await until(() => evaluate("!!document.querySelector('#gallery button[aria-controls=selected-works-grid]')"), "collection toggle");
   await click('#gallery button[aria-controls="selected-works-grid"]');
   await until(() => evaluate("!!document.querySelector('#selected-works-grid article button[aria-label^=Add]')"), "favorite control");

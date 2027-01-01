@@ -129,6 +129,28 @@ describe("Catalog recovery — real service/route code with isolated provider mo
     const response = await catalogGET(new NextRequest("http://localhost/api/artworks?exhibition=1"));
     const body = await response.json(); assert.equal(body.exhibitionPublished, false); assert.deepEqual(body.data, []);
   });
+  test("local development previews published wall assignments without a service key", async () => {
+    install({ rows: [
+      { ...row("on-wall"), publication_status: "published", wall_identifier: "main-west-1" },
+      { ...row("off-wall"), publication_status: "published", wall_identifier: null },
+    ] });
+    const originalNodeEnv = process.env.NODE_ENV;
+    const originalServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    process.env.NODE_ENV = "development";
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    try {
+      const response = await catalogGET(new NextRequest("http://localhost/api/artworks?exhibition=1"));
+      const body = await response.json();
+      assert.equal(response.status, 200);
+      assert.deepEqual(body.data.map((art: { id: string }) => art.id), ["on-wall"]);
+      assert.equal(body.exhibitionPublished, true);
+    } finally {
+      if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = originalNodeEnv;
+      if (originalServiceKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      else process.env.SUPABASE_SERVICE_ROLE_KEY = originalServiceKey;
+    }
+  });
   test("new museum slots accept fixed wing coordinates beyond the old single-room bounds", () => {
     const art = mapDbArtworkToDomain({ ...row(), publication_status: "published", wall_identifier: "east-wing-1" } as unknown as Parameters<typeof mapDbArtworkToDomain>[0]);
     assert.deepEqual(art.position3D, [25.85, 1.6, 3]);

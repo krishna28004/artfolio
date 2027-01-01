@@ -4,7 +4,7 @@ import { verifyAdminAuth } from "@/features/admin/utils/auth";
 import { getSupabaseAdmin } from "@/shared/services/supabase-admin";
 import { validReferenceContent } from "@/features/commission/server/file-content";
 
-const LIMIT = 25 * 1024 * 1024;
+const LIMIT = 4 * 1024 * 1024;
 const EXTENSIONS: Record<string, string> = {
   "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf",
 };
@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, message: "Invalid deliverable." }, { status: 400 });
   }
   if (file.size === 0 || file.size > LIMIT || !EXTENSIONS[file.type.toLowerCase()]) {
-    return NextResponse.json({ success: false, message: "Use a JPG, PNG, WebP, or PDF under 25 MB." }, { status: 400 });
+    return NextResponse.json({ success: false, message: "Use a JPG, PNG, WebP, or PDF under 4 MB." }, { status: 400 });
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!validReferenceContent(bytes, file.type.toLowerCase())) {

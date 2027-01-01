@@ -1022,7 +1022,7 @@ describe("ARTfolio Phase 2 Security Hardening & Regression Tests", () => {
   // 8. CONTENT SECURITY POLICY & 3D ASSETS INTEGRITY
   // ============================================================================
   describe("Content Security Policy & 3D Assets Integrity", () => {
-    test("enforces strict CSP with Drei HDRI origins allowed in connect-src", async () => {
+    test("enforces strict CSP while allowing embedded glTF textures", async () => {
       const headersConfig = await nextConfig.headers!();
       const catchAll = headersConfig.find((h) => h.source === "/(.*)");
       assert.ok(catchAll, "Catch-all security header block must exist");
@@ -1030,19 +1030,18 @@ describe("ARTfolio Phase 2 Security Hardening & Regression Tests", () => {
       const csp = catchAll.headers.find((h) => h.key === "Content-Security-Policy")?.value;
       assert.ok(csp, "Content-Security-Policy header must be configured");
 
-      // Verify connect-src contains required Drei HDRI origins
+      // Embedded glTF textures load through same-origin blob URLs.
       const connectSrcMatch = csp.match(/connect-src\s+([^;]+);/);
       assert.ok(connectSrcMatch, "connect-src directive must exist in CSP");
       const connectSrc = connectSrcMatch[1];
 
       assert.ok(
-        connectSrc.includes("https://raw.githack.com"),
-        "connect-src must allow https://raw.githack.com for Drei HDR loading"
+        connectSrc.split(/\s+/).includes("blob:"),
+        "connect-src must allow Three.js to fetch blob URLs for embedded glTF textures"
       );
-      assert.ok(
-        connectSrc.includes("https://raw.githubusercontent.com"),
-        "connect-src must allow https://raw.githubusercontent.com for Drei HDR 301 redirects"
-      );
+
+      assert.ok(!connectSrc.includes("raw.githack.com") && !connectSrc.includes("raw.githubusercontent.com"),
+        "unused third-party HDRI hosts must not be allowed");
 
       // Verify no bare wildcard or bare scheme leakage
       const tokens = connectSrc.split(/\s+/);

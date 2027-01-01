@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, BookOpen, Heart, Images, LogIn, Mail, Monitor, PenLine, UserRound, X, type LucideIcon } from "lucide-react";
 import styles from "./Sidebar.module.css";
+import { MemberMenuAccount } from "@/features/members/components/MemberMenuAccount";
 
 const menuItems: { label: string; href: string; icon: LucideIcon }[] = [
     { label: "Artworks", href: "/artworks", icon: Images },
@@ -18,9 +19,26 @@ const menuItems: { label: string; href: string; icon: LucideIcon }[] = [
 interface SidebarProps {
     isOpen: boolean;
     onClose: () => void;
+    membersOpen: boolean;
+    profilesOpen: boolean;
 }
 
-export function Sidebar({ isOpen, onClose }: SidebarProps) {
+export function Sidebar({ isOpen, onClose, membersOpen, profilesOpen }: SidebarProps) {
+    const groups = [
+        { label: "Explore", links: [
+            menuItems[0], menuItems[2],
+            ...(profilesOpen ? [{ label: "Artists", href: "/artists", icon: UserRound }] : []),
+            menuItems[4], menuItems[6],
+        ] },
+        { label: "Your space", links: [
+            menuItems[1], menuItems[3],
+        ] },
+        ...(membersOpen ? [{ label: "For artists", links: [
+            { label: "Apply as an artist", href: "/apply", icon: PenLine },
+            { label: "Artist studio", href: "/studio", icon: Images },
+        ] }] : []),
+        { label: "Studio", links: [menuItems[5]] },
+    ];
     const pathname = usePathname();
     const [mounted, setMounted] = useState(false);
     const [currentHash, setCurrentHash] = useState("");
@@ -95,13 +113,16 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                 </div>
 
                 <div className={styles.sectionHeading}>
-                    <span>Explore Artfolio</span>
+                    <span>Navigation</span>
                     <span className={styles.headingRule} aria-hidden="true" />
                     <span className={styles.headingDiamond} aria-hidden="true" />
                 </div>
 
-                <nav aria-label="Site navigation" className={styles.menuList}>
-                    {menuItems.map(({ label, href, icon: Icon }) => {
+                <nav aria-label="Site navigation">
+                    {groups.map(group => <section key={group.label}>
+                    <p className={styles.groupLabel}>{group.label}</p>
+                    <div className={styles.menuList}>
+                    {group.links.map(({ label, href, icon: Icon }) => {
                         const isCurrent = href === `${pathname}${currentHash}`;
                         return <Link
                             key={label}
@@ -110,12 +131,14 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                             aria-current={isCurrent ? "page" : undefined}
                             className={`${styles.menuLink} ${isCurrent ? styles.activeLink : ""}`}
                         >
-                            <Icon aria-hidden="true" size={29} strokeWidth={1.45} className={styles.menuIcon} />
+                        <Icon aria-hidden="true" size={29} strokeWidth={1.45} className={styles.menuIcon} />
                             <span className={styles.menuDivider} aria-hidden="true" />
                             <span className={styles.menuLabel}>{label}</span>
                             <ArrowRight aria-hidden="true" size={25} strokeWidth={1.25} className={styles.menuArrow} />
                         </Link>;
                     })}
+                    {group.label === "Your space" && membersOpen && <MemberMenuAccount onClose={onClose}/>}
+                    </div></section>)}
                 </nav>
 
                 <div className={styles.contactBlock}>

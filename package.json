@@ -22,7 +22,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --import ./tests/register-loader.mjs --experimental-strip-types --test --test-concurrency=1 tests/auth-recovery.test.ts tests/supabase-security.test.ts tests/catalog-recovery.test.ts tests/artwork-experience.test.ts tests/money.test.ts tests/crypto.test.ts tests/commission-schema.test.ts tests/commission-route.test.ts tests/commission-email-verification.test.ts tests/commission-order.test.ts tests/commission-access.test.ts tests/commission-quote.test.ts tests/payment-logic.test.ts tests/production-readiness.test.ts tests/security-hardening.test.ts tests/exhibition.test.ts tests/museum-config.test.ts tests/museum-shell.test.ts tests/collision.test.ts tests/artwork-interaction.test.ts tests/mobile-controls.test.ts tests/pointer-lock.test.ts tests/exhibition-controller.test.ts"
+    "test": "node --import ./tests/register-loader.mjs --experimental-strip-types --test --test-concurrency=1 tests/member-activity.test.mjs tests/artist-following.test.mjs tests/member-conversations.test.mjs tests/artist-workflow.test.mjs tests/artist-admission.test.ts tests/auth-recovery.test.ts tests/supabase-security.test.ts tests/catalog-recovery.test.ts tests/artwork-experience.test.ts tests/money.test.ts tests/crypto.test.ts tests/commission-schema.test.ts tests/commission-route.test.ts tests/commission-email-verification.test.ts tests/commission-order.test.ts tests/commission-access.test.ts tests/commission-quote.test.ts tests/payment-logic.test.ts tests/production-readiness.test.ts tests/security-hardening.test.ts tests/exhibition.test.ts tests/museum-config.test.ts tests/museum-shell.test.ts tests/collision.test.ts tests/artwork-interaction.test.ts tests/mobile-controls.test.ts tests/pointer-lock.test.ts tests/exhibition-controller.test.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
@@ -30,11 +30,9 @@
     "@react-three/fiber": "^9.5.0",
     "@supabase/ssr": "^0.10.2",
     "@supabase/supabase-js": "^2.101.1",
-    "@types/fabric": "^5.3.0",
     "@types/three": "^0.183.1",
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.37.0",
-    "fabric": "^5.3.0",
     "lucide-react": "^1.7.0",
     "next": "16.2.1",
     "razorpay": "^2.9.6",
@@ -42,16 +40,20 @@
     "react-dom": "19.2.4",
     "react-hook-form": "^7.72.1",
     "resend": "^6.10.0",
+    "sharp": "^0.34.5",
     "three": "^0.183.2",
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.3.14",
     "@types/node": "^20",
     "@types/react": "19.2.17",
     "@types/react-dom": "^19",
     "autoprefixer": "^10.4.19",
     "eslint": "^9",
     "eslint-config-next": "16.2.1",
+    "jsdom": "^22.1.0",
+    "meshoptimizer": "1.0.1",
     "postcss": "^8.4.38",
     "tailwindcss": "^3.4.3",
     "typescript": "5.9.3"

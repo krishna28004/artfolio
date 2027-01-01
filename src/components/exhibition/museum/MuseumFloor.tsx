@@ -79,8 +79,8 @@ function createPlankCanvas(): HTMLCanvasElement {
   ctx.fillStyle = "#524132";
   ctx.fillRect(0, 0, 512, 512);
 
-  const plankW = 64;
-  const tones = ["#5a4838", "#4e3d2f", "#63503f", "#473729"];
+  const plankW = 32;
+  const tones = ["#735844", "#795d48", "#6b513f", "#745640", "#71533f"];
 
   for (let x = 0; x < 512; x += plankW) {
     ctx.fillStyle = tones[(x / plankW) % tones.length];
@@ -88,12 +88,14 @@ function createPlankCanvas(): HTMLCanvasElement {
 
     // Plank seam
     ctx.fillStyle = "#261c14";
-    ctx.fillRect(x, 0, 2, 512);
+    ctx.fillRect(x, 0, 1, 512);
+    ctx.fillRect(x, (x * 7) % 512, plankW, 1);
 
     // Subtle grain streaks
     ctx.fillStyle = "rgba(30, 20, 10, 0.06)";
-    for (let g = 6; g < plankW; g += 10) {
-      ctx.fillRect(x + g, 0, 2, 512);
+    for (let g = 2; g < plankW; g += 2) {
+      const start = (x * 19 + g * 73) % 512;
+      ctx.fillRect(x + g, start, 1, 55 + (g * 13) % 160);
     }
   }
 
@@ -111,16 +113,20 @@ function createLimestoneCanvas(): HTMLCanvasElement {
   ctx.fillRect(0, 0, 512, 512);
 
   const tile = 128;
-  const tones = ["#3f3d39", "#393734", "#44423e", "#353330"];
+  const tones = ["#88827c", "#847d76", "#908982", "#827c74"];
 
   for (let y = 0; y < 512; y += tile) {
     for (let x = 0; x < 512; x += tile) {
       ctx.fillStyle = tones[((x + y) / tile) % tones.length];
-      ctx.fillRect(x + 2, y + 2, tile - 4, tile - 4);
+      ctx.fillRect(x, y, tile, tile);
+      for (let i = 0; i < 340; i++) {
+        ctx.fillStyle = i % 2 ? "rgba(255,243,218,.12)" : "rgba(37,26,16,.1)";
+        ctx.fillRect(x + (i*71 % tile), y + ((i*i*17 + i*7 + Math.floor(i/32)) % tile), 1 + i % 3, 1);
+      }
 
       // Grout line
-      ctx.strokeStyle = "#232220";
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#69605a";
+      ctx.lineWidth = 1;
       ctx.strokeRect(x, y, tile, tile);
     }
   }
@@ -150,32 +156,66 @@ export function MuseumFloor({ rooms, doorways = [] }: MuseumFloorProps) {
     lsTex.repeat.set(4, 4);
     lsTex.colorSpace = THREE.SRGBColorSpace;
 
+    for (const map of [hbTex, plTex, lsTex]) map.anisotropy = 4;
     return { herringboneTex: hbTex, plankTex: plTex, limestoneTex: lsTex };
   }, []);
+
+  // The central hall shares a floor type with the entrance, but has a
+  // wider span. Give it long, low-contrast walnut boards at its own scale.
+  const salon = useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 512;
+    const ctx = canvas.getContext("2d")!;
+    const tones = ["#795943", "#755640", "#805f48", "#795741", "#77553e"];
+    for (let row = 0; row < 8; row++) {
+      const y = row * 64;
+      ctx.fillStyle = tones[(row * 3) % tones.length];
+      ctx.fillRect(0, y, 512, 64);
+      ctx.fillStyle = "rgba(49,27,14,.35)";
+      ctx.fillRect(0, y, 512, 1.5);
+      ctx.fillRect((row * 197) % 512, y, 1, 64);
+      for (let i = 2; i < 62; i += 1.3) {
+        ctx.strokeStyle = i % 2 < 1 ? "rgba(255,222,174,.05)" : "rgba(51,21,6,.08)";
+        ctx.beginPath();
+        ctx.moveTo(0, y + i);
+        const wave = 4 * Math.sin(row + i * .33);
+        ctx.bezierCurveTo(140, y + i + wave, 360, y + i - wave, 512, y + i);
+        ctx.stroke();
+      }
+    }
+    const map = new THREE.CanvasTexture(canvas);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(5, 8);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 4;
+    return new THREE.MeshStandardMaterial({ map, roughness: .44, name: "salon-walnut" });
+  }, []);
+  React.useEffect(() => () => { salon.map?.dispose(); salon.dispose(); }, [salon]);
 
   // Reusable PBR Floor Materials
   const materials = useMemo(() => {
     return {
       "walnut-herringbone": new THREE.MeshStandardMaterial({
         map: herringboneTex || undefined,
-        color: "#b08c68",
+        color: "#e1c7ab",
         roughness: 0.28,
         metalness: 0.08,
       }),
       "dark-oak-plank": new THREE.MeshStandardMaterial({
         map: plankTex || undefined,
-        color: "#7a6350",
+        color: "#ecdbca",
         roughness: 0.35,
         metalness: 0.05,
       }),
       "limestone-tile": new THREE.MeshStandardMaterial({
         map: limestoneTex || undefined,
-        color: "#4e4a44",
+        color: "#fff8ed",
         roughness: 0.52,
         metalness: 0.04,
       }),
       "polished-marble": new THREE.MeshStandardMaterial({
-        color: "#1a1c1e",
+        map: limestoneTex || undefined,
+        color: "#fff2da",
         roughness: 0.16,
         metalness: 0.15,
       }),
@@ -196,7 +236,7 @@ export function MuseumFloor({ rooms, doorways = [] }: MuseumFloorProps) {
         const centerX = (room.bounds.minX + room.bounds.maxX) / 2;
         const centerZ = (room.bounds.minZ + room.bounds.maxZ) / 2;
 
-        const material =
+        const material = room.id === "room-main" ? salon :
           materials[room.floorType as FloorType] ||
           materials["walnut-herringbone"];
 

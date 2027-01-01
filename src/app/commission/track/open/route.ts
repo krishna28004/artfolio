@@ -14,8 +14,8 @@ export async function GET(req: NextRequest) {
   }
   const hash = hashAccessToken(token);
   const { data } = await getSupabaseAdmin().from("commissions")
-    .select("tracking_token_hash").eq("id", id).maybeSingle();
-  if (!data?.tracking_token_hash || !timingSafeEqualStr(hash, data.tracking_token_hash)) {
+    .select("tracking_token_hash, customer_user_id").eq("id", id).maybeSingle();
+  if (data?.customer_user_id || !data?.tracking_token_hash || !timingSafeEqualStr(hash, data.tracking_token_hash)) {
     return NextResponse.redirect(new URL("/commission?tracking=invalid", req.url));
   }
   const response = NextResponse.redirect(new URL(`/commission/track/${id}`, req.url));

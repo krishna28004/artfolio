@@ -24,7 +24,7 @@ export async function queueCommissionNotice(commissionId: string, eventId: strin
 }
 
 export async function deliverPendingNotifications(limit = 10) {
-  if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) return { sent: 0, pending: "Resend is not configured" };
+  if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) throw new Error("Notification delivery is not configured");
   const admin = getSupabaseAdmin();
   // A worker can terminate after claiming a job. Return expired claims to the
   // queue; Resend's stable idempotency key protects a retry after send/ack loss.
@@ -57,14 +57,14 @@ export async function deliverPendingNotifications(limit = 10) {
       const [{ data: event }, { data: commission }] = await Promise.all([
         admin.from("commission_events").select("event_type, body, metadata")
           .eq("id", eventId).eq("commission_id", job.commission_id).maybeSingle(),
-        admin.from("commissions").select("id, name, email, request_reference, tracking_nonce, status")
+        admin.from("commissions").select("id, name, email, customer_user_id, request_reference, tracking_nonce, status")
           .eq("id", job.commission_id).maybeSingle(),
       ]);
       if (!event || !commission || !/^[0-9a-f-]{36}:(customer|owner)$/i.test(job.template) ||
           job.dedupe_key !== job.template || !notificationRecipientAllowed(audience, job.recipient, commission.email)) {
         throw new Error("Notification identity or recipient invalid");
       }
-      const trackingLink = commission.tracking_nonce ? new URL(
+      const trackingLink = commission.customer_user_id ? new URL("/profile", siteUrl).toString() : commission.tracking_nonce ? new URL(
         `/commission/track/open?id=${commission.id}&token=${encodeURIComponent(makeTrackingToken(commission.tracking_nonce))}`,
         siteUrl).toString() : null;
       const ownerLink = new URL(`/admin/commissions/${commission.id}`, siteUrl).toString();

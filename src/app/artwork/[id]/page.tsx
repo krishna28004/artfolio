@@ -1,3 +1,6 @@
+import { Discussion } from "@/features/members/components/Discussion";
+import { discussionsEnabled, followingEnabled } from "@/features/members/server/gates";
+import { ArtworkMarks } from "@/features/members/components/ArtworkMarks";
 import { Metadata } from "next";
 import { Section } from "@/components/layout/Section";
 import { ArtworkDisplay } from "@/components/artwork/ArtworkDisplay";
@@ -32,7 +35,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
 
   return {
     title: `${artwork.title} by ${artwork.artist} | ARTfolio`,
-    description: artwork.description || `Original ${artwork.medium} artwork by ${artwork.artist}. Dimensions: ${dimensions}.`,
+    description: artwork.description || `Artwork by ${artwork.artist}.${dimensions ? ` Dimensions: ${dimensions}.` : ""}`,
     openGraph: {
       title: `${artwork.title} | ARTfolio`,
       description: artwork.description || `Original artwork by ${artwork.artist}.`,
@@ -120,13 +123,15 @@ export default async function ArtworkPage(props: PageProps) {
               id={artwork.id}
               title={artwork.title}
               artist={artwork.artist}
-              year={artwork.year.toString()}
+              year={artwork.year?.toString() || ""}
               medium={artwork.medium}
               dimensions={dimensions}
               description={artwork.description}
             />
+            {followingEnabled() && <ArtworkMarks key={artwork.id} id={artwork.id} />}
           </div>
         </div>
+        {discussionsEnabled() && <Discussion key={artwork.id} artwork={artwork.id} />}
       </Section>
     </div>
   );

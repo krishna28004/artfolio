@@ -821,6 +821,53 @@ export const MUSEUM_CONFIG: MuseumConfig = {
   ],
 };
 
+/** Small, static accents kept clear of portals, artwork sightlines, and waypoint paths. */
+export const MUSEUM_DECOR: {
+  plants: Array<{
+    id: string;
+    roomId: string;
+    position: Vector3D;
+    species: "fiddle" | "snake";
+    yaw: number;
+  }>;
+  tables: Array<{
+    id: string;
+    roomId: string;
+    position: Vector3D;
+    yaw: number;
+  }>;
+  visitors: Array<{
+    id: string;
+    roomId: string;
+    position: Vector3D;
+    targetSlotId: string;
+    pose: "reflecting" | "relaxed";
+  }>;
+} = {
+  plants: [
+    { id: "plant-entrance", roomId: "room-entrance", position: [6.8, 0, 28.7], species: "fiddle", yaw: 0.4 },
+    { id: "plant-west", roomId: "room-west", position: [-24.8, 0, -1.8], species: "snake", yaw: -0.5 },
+    { id: "plant-east", roomId: "room-east", position: [24.8, 0, 22.8], species: "fiddle", yaw: 1.1 },
+    { id: "plant-east-middle", roomId: "room-east", position: [24.5, 0, 16.4], species: "snake", yaw: 0.3 },
+    { id: "plant-east-south", roomId: "room-east", position: [24.5, 0, -1.6], species: "fiddle", yaw: -0.6 },
+    { id: "plant-west-north", roomId: "room-west", position: [-24.6, 0, 13.2], species: "fiddle", yaw: 0.7 },
+    { id: "plant-main", roomId: "room-main", position: [8.4, 0, 16.4], species: "snake", yaw: 0.2 },
+    { id: "plant-corridor", roomId: "room-corridor", position: [-10.4, 0, -14.5], species: "snake", yaw: 0.6 },
+    { id: "plant-sanctuary", roomId: "room-featured", position: [-7.8, 0, -34.8], species: "snake", yaw: 0.8 },
+  ],
+  tables: [
+    { id: "table-entrance", roomId: "room-entrance", position: [6.3, 0, 20.4], yaw: -0.18 },
+    { id: "table-main", roomId: "room-main", position: [6.3, 0, 8.4], yaw: Math.PI / 2 },
+    { id: "table-west", roomId: "room-west", position: [-12.1, 0, 10.5], yaw: Math.PI / 2 },
+    { id: "table-east", roomId: "room-east", position: [12.1, 0, 14.8], yaw: -Math.PI / 2 },
+    { id: "table-east-center", roomId: "room-east", position: [19, 0, 17.5], yaw: 0.3 },
+  ],
+  visitors: [
+    { id: "visitor-east", roomId: "room-east", position: [22.7, 0, 12.5], targetSlotId: "slot-east-e2", pose: "reflecting" },
+    { id: "visitor-sanctuary", roomId: "room-featured", position: [3.2, 0, -32.5], targetSlotId: "slot-feat-north-apex", pose: "relaxed" },
+  ],
+};
+
 /**
  * Validates a MuseumConfig object for integrity, graph connectivity, and coordinate sanity.
  */
