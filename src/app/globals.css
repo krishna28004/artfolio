@@ -2,6 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
+.account-sheet {
+  width: calc(100% - 32px);
+  margin: clamp(18px, 5vh, 56px) auto;
+  padding: clamp(18px, 4vw, 32px);
+  color: #f3eadc;
+  background: #121211;
+  border: 1px solid #554932;
+  border-radius: 14px;
+  transform-origin: 88% 0;
+}
+.account-sheet > details { border-top: 1px solid #ffffff26; }
+.account-sheet > details > summary::-webkit-details-marker { display: none; }
+.account-sheet > details[open] > summary svg:last-child { transform: rotate(90deg); }
+.account-sheet :is(button,input):not([class*="rounded-"]) { border-radius: 6px; }
+.account-sheet input { font-size: 16px; }
+.account-popover { transform-origin: top right; }
+.account-sheet.account-embedded { width: 100%; margin: 0; padding: 16px; border: 0; background: transparent; }
+.account-embedded .account-sheet { margin: 0; }
+.account-sheet :focus-visible { outline: 2px solid #e7bd7a; outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .account-popover { animation: account-open 280ms cubic-bezier(.2,.88,.26,1) backwards; }
+  .account-embedded { animation: none; }
+  .account-sheet { animation: account-open 410ms cubic-bezier(.2,.88,.26,1) backwards; }
+  @keyframes account-open {
+    from { opacity: 0; transform: translateY(-12px) scale(.82); }
+    74% { opacity: 1; transform: scale(1.008); }
+    to { transform: none; }
+  }
+}
+
 @layer base {
   :root {
     --bg: #0A0A0A;
@@ -134,13 +164,17 @@
     min-width: 0;
     min-height: 44px;
     justify-content: flex-start;
-    gap: 8px;
-    padding: 8px 11px;
+    gap: 6px;
+    padding: 8px 6px;
     transform: none !important;
   }
   .home-feature-label {
-    font-size: 9px;
-    letter-spacing: 0.08em;
+    font-size: 0.75rem;
+    letter-spacing: 0.025em;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    opacity: 1;
   }
   .home-feature-icon { width: 17px; height: 17px; }
 }

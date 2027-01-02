@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Section } from "@/components/layout/Section";
-import { ArtGrid } from "@/components/gallery/ArtGrid";
-import { ArtCard } from "@/components/gallery/ArtCard";
+import { CollectionBrowser } from "@/components/gallery/CollectionBrowser";
 import { CatalogUnavailable } from "@/components/gallery/CatalogUnavailable";
 import { getArtworkCatalog } from "@/features/artwork/services/artwork-service";
+import { artistProfilesEnabled } from "@/features/members/server/gates";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "All Artworks | ARTfolio",
-  description: "Explore the complete collection of original graphite artworks by Krishna Kumar.",
+  description: "Explore original artwork by title, artist or medium.",
 };
 
 export default async function ArtworksPage() {
@@ -26,8 +28,9 @@ export default async function ArtworksPage() {
             <div>
               <h1 className="font-serif text-[42px] leading-tight text-text md:text-[64px]">All Artworks</h1>
               <p className="mt-4 max-w-xl font-sans text-sm leading-7 text-muted">
-                Original graphite studies, each presented with its story and archival details.
+                Explore the collection by title, artist or medium.
               </p>
+              {artistProfilesEnabled() && <Link href="/artists" className="mt-3 inline-block py-2 text-sm text-primary underline underline-offset-4">Browse artists →</Link>}
             </div>
             {catalog.status !== "unavailable" && (
               <p className="font-sans text-[10px] uppercase tracking-[0.22em] text-muted/70">
@@ -48,9 +51,7 @@ export default async function ArtworksPage() {
             </Link>
           </div>
         ) : (
-          <ArtGrid>
-            {catalog.artworks.map((artwork, index) => <ArtCard key={artwork.id} artwork={artwork} index={index} priority={index === 0} />)}
-          </ArtGrid>
+          <CollectionBrowser artworks={catalog.artworks} />
         )}
       </Section>
     </div>

@@ -6,17 +6,20 @@ import { FAVORITES_KEY, parseFavorites, toggleFavoriteId } from "./favorites-sto
 const FAVORITES_CHANGED = "artfolio:favorites-changed";
 let sessionFavorites: string[] = [];
 
+let temporary = false;
+
 function readFavorites(): string[] {
-  try { sessionFavorites = parseFavorites(localStorage.getItem(FAVORITES_KEY)); }
-  catch { /* Browser storage can be disabled; keep this tab's current selection. */ }
+  if (temporary) return sessionFavorites;
+  try { sessionFavorites = parseFavorites(window.localStorage.getItem(FAVORITES_KEY)); }
+  catch { temporary = true; }
   return sessionFavorites;
 }
 
 export function useFavorites() {
-  const [favorites, setFavorites] = useState<string[]>([]);
+  const [state, setState] = useState({ favorites: [] as string[], temporary: false, ready: false });
 
   useEffect(() => {
-    const sync = () => setFavorites(readFavorites());
+    const sync = () => setState({ favorites: readFavorites(), temporary, ready: true });
     let active = true;
     queueMicrotask(() => { if (active) sync(); });
     window.addEventListener(FAVORITES_CHANGED, sync);
@@ -31,13 +34,14 @@ export function useFavorites() {
   const toggleFavorite = (id: string) => {
     const nextFavorites = toggleFavoriteId(readFavorites(), id);
     sessionFavorites = nextFavorites;
-    setFavorites(nextFavorites);
-    try { localStorage.setItem(FAVORITES_KEY, JSON.stringify(nextFavorites)); }
-    catch { /* Keep the current page usable when browser storage is unavailable. */ }
-    window.dispatchEvent(new Event(FAVORITES_CHANGED));
+    try {
+      window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(nextFavorites));
+      temporary = false;
+    } catch { temporary = true; }
+    window.dispatchEvent(new window.Event(FAVORITES_CHANGED));
   };
 
-  const isFavorite = (id: string) => favorites.includes(id);
+  const isFavorite = (id: string) => state.favorites.includes(id);
 
-  return { favorites, toggleFavorite, isFavorite };
+  return { ...state, toggleFavorite, isFavorite };
 }

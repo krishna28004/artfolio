@@ -9,6 +9,8 @@ node_modules/
 
 # Next.js build output
 .next/
+.next-m2/
+.m2-browser-fixture.json
 out/
 
 # Other build artifacts
@@ -27,6 +29,12 @@ supabase/backups/
 supabase/rehearsal-output/
 *.dump
 *.backup
+*.afb
+*.pem
+*.key
+.tmp/
+.agents/
+skills-lock.json
 *.sql.gz
 *.sql.zst
 *.sql.age
@@ -63,3 +71,5 @@ lint_log.txt
 lint_report.json
 *.tmp
 *.temp
+.vercel
+.next-check/

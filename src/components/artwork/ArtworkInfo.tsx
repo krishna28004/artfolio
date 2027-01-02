@@ -49,8 +49,7 @@ export function ArtworkInfo({ id, title, artist, year, medium, dimensions, descr
           </h1>
           <div className="flex items-center gap-3 font-sans text-[14px] text-muted tracking-[0.15em] uppercase">
             <span className="text-text/80 font-medium">{artist}</span>
-            <span className="w-1 h-1 rounded-full bg-primary/50"></span>
-            <span>{year}</span>
+            {year && <><span className="w-1 h-1 rounded-full bg-primary/50" /><span>{year}</span></>}
           </div>
         </div>
 
@@ -74,7 +73,7 @@ export function ArtworkInfo({ id, title, artist, year, medium, dimensions, descr
             className="group flex items-center gap-2 text-[12px] uppercase tracking-widest text-text/80 hover:text-primary transition-colors duration-500"
           >
             <Heart className={`w-4 h-4 transition-all duration-500 group-hover:scale-110 ${isFavorite(id) ? 'fill-primary text-primary' : ''}`} />
-            <span>{isFavorite(id) ? 'Saved' : 'Save to Collection'}</span>
+            <span>{isFavorite(id) ? 'Saved on device' : 'Save on device'}</span>
           </button>
 
           <div className="w-[1px] h-4 bg-white/10"></div>
@@ -103,7 +102,7 @@ export function ArtworkInfo({ id, title, artist, year, medium, dimensions, descr
             href={`/commission?ref=${encodeURIComponent(title)}`}
             className="inline-flex justify-center px-10 py-5 bg-transparent border border-primary text-primary uppercase text-[11px] font-sans tracking-[0.2em] font-bold transition-all duration-[600ms] hover:bg-primary hover:text-black active:scale-[0.98]"
           >
-            Secure Commission
+            Commission Krishna Kumar
           </Link>
         </div>
 

@@ -208,6 +208,7 @@ export default function AdminCommissionDetailPage({
     if (!deliverable) return;
     setActionLoading(true); setActionFeedback(null);
     try {
+      if (deliverable.size > 4 * 1024 * 1024) { setActionFeedback({ type: "error", message: "Choose a file of 4 MB or less." }); return; }
       const form = new FormData(); form.append("commissionId", commissionId); form.append("file", deliverable);
       const response = await fetch("/api/admin/commission-deliverable", { method: "POST", body: form });
       const result = await response.json();
@@ -502,7 +503,7 @@ export default function AdminCommissionDetailPage({
         </div>
         {["in_progress", "revision_requested", "ready_for_delivery", "delivered"].includes(commission.status) &&
           <div className="border-t border-white/15 pt-5 space-y-3">
-            <label htmlFor="finalFile" className="block text-sm">Private final artwork (JPG, PNG, WebP, PDF · 25 MB max)</label>
+            <label htmlFor="finalFile" className="block text-sm">Private final artwork (JPG, PNG, WebP, PDF · 4 MB max)</label>
             <input id="finalFile" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"
               onChange={(event) => setDeliverable(event.target.files?.[0] || null)} />
             <button type="button" disabled={!deliverable || actionLoading} onClick={() => void uploadFinal()}

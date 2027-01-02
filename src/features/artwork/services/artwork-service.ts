@@ -79,13 +79,13 @@ export function mapDbArtworkToDomain(dbArt: CatalogRow): Artwork {
       ? dbArt.rotation_3d as [number, number, number] : legacyGeometry?.rotation3D);
   const saleStatus = dbArt.sale_status || (dbArt.is_available ? "available" : "not_for_sale");
   return {
-    id: dbArt.id, title: dbArt.title, artist: dbArt.artist || "Krishna Kumar",
-    year: dbArt.year || (dbArt.created_at ? new Date(dbArt.created_at).getFullYear() : 2024),
+    id: dbArt.id, title: dbArt.title, artist: dbArt.artist?.trim() || "Artist unknown",
+    year: dbArt.year ?? undefined, updatedAt: dbArt.updated_at || undefined,
     description: dbArt.description || "", imageUrl: dbArt.image_url,
     imageUrls: dbArt.image_urls?.length ? dbArt.image_urls : [dbArt.image_url],
     thumbnailUrl: dbArt.thumbnail_url || undefined,
     textureUrl: dbArt.texture_url || (dbArt.image_url === staticMatch?.imageUrl ? staticMatch?.textureUrl : undefined) || dbArt.image_url,
-    medium: dbArt.medium || "Pencil on Paper", dimensions: dbArt.dimensions || "A3 Sheet",
+    medium: dbArt.medium || "", dimensions: dbArt.dimensions || "",
     price: dbArt.price || undefined, category: dbArt.category || undefined,
     isAvailable: saleStatus === "available", saleStatus,
     position3D, rotation3D, wallIdentifier: dbArt.wall_identifier || legacyGeometry?.wallIdentifier || undefined,

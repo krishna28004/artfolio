@@ -1,3 +1,4 @@
+import { blockedMessage } from "@/features/members/schema/message";
 import { logSecurityFailure } from "@/shared/utils/security-log";
 import { isCommissionIntakeEnabled } from "@/shared/utils/release-controls";
 import { NextResponse } from "next/server";
@@ -56,6 +57,7 @@ export async function POST(req: Request) {
     if (data.email.trim().toLowerCase() !== customer.email) {
       return NextResponse.json({ success: false, message: "The contact email must match your verified address." }, { status: 403 });
     }
+    if (data.message && blockedMessage(data.message)) return NextResponse.json({ success: false, message: "Please remove abusive language or threats before sending." }, { status: 422 });
     const claimIds = data.fileClaims.map((claim) => claim.id);
     if (new Set(claimIds).size !== claimIds.length) {
       return NextResponse.json({ success: false, message: "Duplicate reference file." }, { status: 400 });
@@ -66,6 +68,7 @@ export async function POST(req: Request) {
     const tokenHash = sha256(token);
     const { error } = await supabaseAdmin.from("commissions").insert({
       id, idempotency_key: data.idempotencyKey, name: data.name, email: customer.email,
+      ...(customer.userId ? { customer_user_id: customer.userId } : {}),
       image_url: null, public_id: null, size: data.size, budget: data.budget,
       deadline: data.deadline || null, message: data.message, status: "pending",
       request_reference: reference, tracking_token_hash: tokenHash, reference_claim_ids: claimIds,
@@ -77,9 +80,9 @@ export async function POST(req: Request) {
         return NextResponse.json({ success: false, message: "Could not save your request." }, { status: 503 });
       }
       const { data: previous } = await supabaseAdmin.from("commissions")
-        .select("id, name, email, size, budget, deadline, message, request_reference, tracking_token_hash, reference_claim_ids")
+        .select("id, customer_user_id, name, email, size, budget, deadline, message, request_reference, tracking_token_hash, reference_claim_ids")
         .eq("idempotency_key", data.idempotencyKey).maybeSingle();
-      if (!previous || previous.name !== data.name || previous.email !== customer.email ||
+      if (!previous || (previous.customer_user_id ?? null) !== (customer.userId ?? null) || previous.name !== data.name || previous.email !== customer.email ||
           previous.size !== data.size || previous.budget !== data.budget ||
           previous.deadline !== (data.deadline || null) || previous.message !== data.message ||
           JSON.stringify(previous.reference_claim_ids || []) !== JSON.stringify(claimIds)) {
@@ -90,14 +93,14 @@ export async function POST(req: Request) {
       }
       if (!(await ensureSubmissionEvents(previous.id))) return NextResponse.json({ success: false, message: "Request saved; acknowledgement is pending. Please retry." }, { status: 503 });
       return NextResponse.json({ success: true, id: previous.id, reference: previous.request_reference,
-        trackingToken: previous.tracking_token_hash === tokenHash ? token : undefined,
+        trackingToken: !customer.userId && previous.tracking_token_hash === tokenHash ? token : undefined,
         message: "Request previously received." });
     }
     if (!(await attachReferences(id, data.fileClaims))) {
       return NextResponse.json({ success: false, message: "Request saved, but references could not be attached. Please retry." }, { status: 503 });
     }
     if (!(await ensureSubmissionEvents(id))) return NextResponse.json({ success: false, message: "Request saved; acknowledgement is pending. Please retry." }, { status: 503 });
-    return NextResponse.json({ success: true, id, reference, trackingToken: token,
+    return NextResponse.json({ success: true, id, reference, trackingToken: customer.userId ? undefined : token,
       message: "Commission inquiry received successfully." });
   } catch (error) {
     logSecurityFailure("[COMMISSION_ROUTE_FATAL]", error);

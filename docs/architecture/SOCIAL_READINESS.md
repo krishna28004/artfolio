@@ -1,0 +1,26 @@
+# Artfolio social platform readiness
+
+Scope — local source, route inventory, migration and test coverage, compared with origin/main at 4f0db6d. No production configuration, private records, delivery logs or real purchases inspected. Local code does not demonstrate a deployed feature.
+
+## Release sequence and acceptance checks
+
+|Priority / area|Evidence and missing work|Ready when|
+|---|---|---|
+|P0 Commission access|Both email routes charge IP and address simultaneously. Production limiter failures share the quota response. The client loses its challenge on refresh. GETDEL consumes even an incorrect code.|A legitimate customer can recover from delay, refresh, wrong code and outage without repeated sends. Confirm trusted ingress attribution and provider delivery with a controlled mailbox.|
+|P0 Release alignment|The remote main app lacks the local apply, artists and studio routes. Seven member/artist switches in src/features/members/server/gates.ts gate these flows.|Rehearse migrations in order, verify founder ownership and private storage, test two unrelated artists and one suspended artist, then release flags in dependency order with rollback tested.|
+|P0 Accounts and privacy|Local artist admission and email callbacks exist. Commission verification and curator sessions have separate purposes. No complete member settings, export or deletion flow identified.|Members can recover accounts, revoke sessions, control public identity, export and remove personal data. Private commission records never become public profile content.|
+|P0 Trust and safety|Profile reporting and admin review exist locally. Need member block/mute, artwork and comment reports, spam handling, copyright intake, appeals and community rules.|Blocks apply to discovery, interactions and notifications. Removal hides media and links. Moderation is audited and reversible where appropriate.|
+|P1 Studio and publishing|ArtistStudio supports drafts, uploads and publishing. Complete published edits, archive/unpublish, draft deletion, alt text, rights, series and public preview.|Artists manage only their own work. Stale edits, upload failure, withdrawal and orphan media are covered.|
+|P1 Profiles and discovery|Local directory is paged. Collection still depends on fetching the catalog. Check canonical domain fallback in sitemap.ts.|Search artist names, handles, medium and tags across all pages. Preserve filters and scroll. Index only visible works and profiles.|
+|P1 Social graph and feed|No follow graph or following feed found in API/migrations. Homepage is a curated studio presentation.|Follow/unfollow is idempotent. Chronological posts paginate without duplicates, handle empty state and respect visibility changes.|
+|P1 Saves and reactions|use-favorites.ts stores device-local IDs. No account saves, likes or named collections found.|Offer opt-in guest import, private multi-device saves, undo and deduplicated reactions with accurate counts.|
+|P1 Discussion|No artwork threads, replies or mentions found.|Authenticated users can post, edit, delete and report moderated replies. Artists can close discussion.|
+|P1 Notifications|Commission jobs exist. No general member activity inbox found.|Deduplicate follows, releases and replies. Provide unread state, opt-outs, digest controls and retry monitoring.|
+|P1 Commerce|Quote, tracking, uploads, checkout, reconciliation and delivery routes exist. No artist storefront routing or seller settlement workflow identified.|Verify single-studio quote through delivery, cancellation, refund and duplicate webhook handling. Before multi-seller launch enforce artist-specific availability, ownership, pricing, dispute handling and payouts.|
+|P1 UX and accessibility|Review mobile drawer, focus restoration, disabled states, slow uploads and unsaved drafts. Exhibition has 2D fallback and Light mode.|Complete keyboard, reduced motion, screen-reader, mobile and slow-network journeys. Test low-end GPU performance, missing textures and parity of artwork credits.|
+|P1 Operations|Check rate-limit health, queue age, bounce rates, private file lifecycle, database and storage recovery independently.|Alerts identify service failures without customer data. Restore both data and media in isolation, verify access rules, run release smoke tests and document rollback.|
+|P2 Optional expansion|Private messaging, collaborative boards, multi-artist exhibitions, structured lessons, creator analytics and personalized recommendations are separate product decisions.|Only introduce messaging after abuse controls. Measure retention and artist outcomes with consent. Keep chronological browsing available.|
+
+## Commission diagnosis before changes
+
+The screenshot string is emitted before Resend is called. The sending policy is 8 attempts per IP per hour and 3 per address per 15 minutes. Without trusted Vercel attribution, unrelated users may share the untrusted-client bucket. Verify deployment ingress before changing that policy. Never trust arbitrary forwarding headers. A 429 alone cannot distinguish these causes in the old build. A provider outage after quota checks can still consume an attempt. Inspect aggregate counts by failure category and confirm recovery before declaring production fixed.

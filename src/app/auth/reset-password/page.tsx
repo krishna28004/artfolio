@@ -75,7 +75,7 @@ export default function ResetPasswordPage() {
     router.refresh();
   };
 
-  return <main className="min-h-screen bg-background flex items-center justify-center px-4 py-12 text-text">
+  return <div className="min-h-screen bg-background flex items-center justify-center px-4 py-12 text-text">
     <section className="w-full max-w-md bg-surface-highest/10 border border-outline-variant/30 p-8 md:p-12 shadow-2xl backdrop-blur-md">
       <span className="text-[10px] tracking-[0.3em] uppercase text-primary font-sans block mb-2">Curatorial Access Only</span>
       <h1 className="font-serif text-3xl text-text">Set a new password</h1>
@@ -95,5 +95,5 @@ export default function ResetPasswordPage() {
       </form>}
       <Link href="/admin/login" className="block mt-8 text-center text-xs text-muted underline">Return to Studio sign-in</Link>
     </section>
-  </main>;
+  </div>;
 }

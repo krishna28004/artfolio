@@ -7,7 +7,7 @@ import { checkDistributedRateLimit, getClientIp } from "@/shared/utils/rate-limi
 import { validReferenceContent } from "@/features/commission/server/file-content";
 import { getVerifiedCommissionCustomer } from "@/features/commission/server/customer-auth";
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const MAX_FILE_SIZE = 4 * 1024 * 1024;
 const CONTENT_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 
 export async function POST(req: NextRequest) {
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, message: "No valid file uploaded." }, { status: 400 });
     }
     if (file.size === 0 || file.size > MAX_FILE_SIZE) {
-      return NextResponse.json({ success: false, message: "File exceeds maximum allowable size of 10MB or is empty." }, { status: 400 });
+      return NextResponse.json({ success: false, message: "File exceeds maximum allowable size of 4 MB or is empty." }, { status: 400 });
     }
     if (!CONTENT_TYPES.has(file.type.toLowerCase())) {
       return NextResponse.json({ success: false, message: "Invalid file format. Only JPG, PNG, WebP, and PDF are allowed." }, { status: 400 });

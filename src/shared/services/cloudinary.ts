@@ -3,8 +3,8 @@
 export type PrivateReferenceClaim = { id: string; token: string; name: string; size: number };
 
 export async function uploadPrivateReference(file: File, onProgress?: (percent: number) => void): Promise<PrivateReferenceClaim> {
-  if (file.size === 0 || file.size > 10 * 1024 * 1024) {
-    throw new Error("File must be between 1 byte and 10 MB.");
+  if (file.size === 0 || file.size > 4 * 1024 * 1024) {
+    throw new Error("File must be between 1 byte and 4 MB.");
   }
   const form = new FormData();
   form.append("file", file);

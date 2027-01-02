@@ -43,18 +43,15 @@ export default function ExhibitionPage() {
   const [focusedArtwork, setFocusedArtwork] = useState<GalleryArtwork | null>(null);
   const [selectedArtworkModal, setSelectedArtworkModal] = useState<GalleryArtwork | null>(null);
   const [isPointerLocked, setIsPointerLocked] = useState(false);
-  const [useLegacyHall] = useState(() => {
-    if (typeof window !== "undefined") {
-      return new URLSearchParams(window.location.search).get("legacy") === "true";
-    }
-    return false;
-  });
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() => {
-    if (typeof window !== "undefined") {
-      return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    }
-    return false;
-  });
+  const [useLegacyHall, setUseLegacyHall] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      setUseLegacyHall(new URLSearchParams(window.location.search).get("legacy") === "true");
+      setPrefersReducedMotion(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
 
   // Listen for prefers-reduced-motion changes
   useEffect(() => {

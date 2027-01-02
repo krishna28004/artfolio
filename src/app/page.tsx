@@ -5,7 +5,7 @@ import { VirtualGalleryPreview } from "@/components/blocks/VirtualGalleryPreview
 import { About } from "@/components/blocks/About";
 import { getArtworkCatalog } from "@/features/artwork/services/artwork-service";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const catalog = await getArtworkCatalog();

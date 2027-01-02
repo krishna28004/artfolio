@@ -1,4 +1,16 @@
 import type { NextConfig } from "next";
+import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
+
+// The default local server uses the isolated member database. Keep its key server-only.
+if (process.env.NODE_ENV === "development" &&
+    process.env.NEXT_PUBLIC_SUPABASE_URL === "https://lusshzmyivdwnailwalv.supabase.co" &&
+    !process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.ARTFOLIO_MEMBERS_ENABLED === "true") {
+  const test = parseEnv(readFileSync(".env.m2.local", "utf8"));
+  if (test.NEXT_PUBLIC_SUPABASE_URL !== process.env.NEXT_PUBLIC_SUPABASE_URL || !test.SUPABASE_SERVICE_ROLE_KEY)
+    throw new Error("Check isolated Artfolio member configuration.");
+  process.env.SUPABASE_SERVICE_ROLE_KEY = test.SUPABASE_SERVICE_ROLE_KEY;
+}
 
 const cspHeader = `
   default-src 'self';
@@ -16,6 +28,8 @@ const cspHeader = `
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  ...(process.env.ARTFOLIO_CHECK_BUILD === "true" ? { distDir: ".next-check" } :
+    process.env.ARTFOLIO_M2_ISOLATED_DEV === "true" ? { distDir: ".next-m2" } : {}),
   turbopack: { root: process.cwd() },
   outputFileTracingRoot: process.cwd(),
   images: {

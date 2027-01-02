@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+<rect width="1200" height="800" fill="#171714"/>
+<text x="65" y="72" fill="#d9b870" font-family="Georgia,serif" font-size="30" letter-spacing="7">ARTFOLIO</text>
+<g opacity=".4" fill="#e4d9c3" font-family="Georgia,serif"><text x="65" y="320" font-size="68">Handmade graphite</text><text x="65" y="400" font-size="68">art, collected here.</text></g>
+<rect x="0" y="0" width="1200" height="800" fill="#000" opacity=".35"/>
+<rect x="805" width="395" height="800" fill="#10100e"/>
+<path d="M805 0V800" stroke="#51432c"/>
+<text x="833" y="55" font-family="Georgia,serif" font-size="27" letter-spacing="5" fill="#e1bd7b">ARTFOLIO</text>
+<text x="1150" y="54" font-family="Arial" font-size="26" fill="#ddd">×</text>
+<g font-family="Arial,sans-serif" font-size="11" letter-spacing="3" fill="#b99a65">
+<text x="833" y="105">EXPLORE</text><text x="833" y="327">YOUR SPACE</text><text x="833" y="559">FOR ARTISTS</text>
+</g>
+<g font-family="Georgia,serif" font-size="21" fill="#e4dfd5">
+<text x="850" y="145">Artworks</text><text x="850" y="185">Digital exhibition</text><text x="850" y="225">Artists</text><text x="850" y="265">Learning</text>
+<text x="850" y="367">Profile / Sign in</text><text x="850" y="407">Saved collection</text><text x="850" y="447">Following</text><text x="850" y="487">Commissions</text>
+<text x="850" y="599">Apply as an artist</text><text x="850" y="639">Artist studio</text>
+</g>
+<path d="M833 300H1170 M833 532H1170 M833 682H1170" stroke="#37332a"/>
+<text x="833" y="724" fill="#b99a65" font-family="Arial" font-size="11" letter-spacing="3">SUPPORT</text>
+<text x="833" y="760" fill="#e4dfd5" font-family="Georgia,serif" font-size="21">Help &amp; contact</text>
+</svg>

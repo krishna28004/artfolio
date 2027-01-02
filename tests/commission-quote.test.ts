@@ -9,6 +9,8 @@ import { accessCookieName, hashAccessToken } from "../src/features/commission/se
 process.env.SUPABASE_SERVICE_ROLE_KEY = "isolated_test_only_service_role_key";
 afterEach(() => _setAdminInstanceForTesting(null));
 
+process.env.ARTFOLIO_PAYMENTS_ENABLED = "true";
+
 function quoteFixture(rpcError = false) {
   const id = crypto.randomUUID();
   const cookieHash = hashAccessToken(crypto.randomBytes(32).toString("base64url"));
@@ -36,6 +38,15 @@ function quoteFixture(rpcError = false) {
   });
   return { id, quote, request, getCall: () => call };
 }
+
+test("inquiry-only mode keeps the quote open without committing acceptance", async () => {
+  const fixture = quoteFixture();
+  delete process.env.ARTFOLIO_PAYMENTS_ENABLED;
+  try {
+    assert.equal((await customerAction(fixture.request())).status, 409);
+    assert.equal(fixture.getCall(), null);
+  } finally { process.env.ARTFOLIO_PAYMENTS_ENABLED = "true"; }
+});
 
 test("guest acceptance records the exact quote through one atomic RPC", async () => {
   const fixture = quoteFixture();

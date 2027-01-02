@@ -11,6 +11,18 @@ import { GET as downloadPrivateFile } from "../src/app/api/commission/file/[id]/
 process.env.SUPABASE_SERVICE_ROLE_KEY = "isolated_test_only_service_role_key";
 afterEach(() => _setAdminInstanceForTesting(null));
 
+test("account orders reject even a matching legacy tracking cookie and token", async () => {
+  const id = crypto.randomUUID();
+  const token = makeTrackingToken(crypto.randomUUID());
+  const hash = hashAccessToken(token);
+  const row = { id, customer_user_id: crypto.randomUUID(), tracking_token_hash: hash };
+  mockCommissions({ [id]: row });
+  const request = new NextRequest("http://localhost:3000/commission/track/open?id=" + id + "&token=" + token);
+  request.cookies.set(accessCookieName(id), hash);
+  assert.equal(await authorizeCustomer(request, id), null);
+  assert.equal((await openTracking(request)).cookies.has(accessCookieName(id)), false);
+});
+
 function mockCommissions(rows: Record<string, { id: string; tracking_token_hash: string }>) {
   _setAdminInstanceForTesting({
     from(table: string) {

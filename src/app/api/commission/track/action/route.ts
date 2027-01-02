@@ -1,3 +1,5 @@
+import { blockedMessage } from "@/features/members/schema/message";
+import { isPaymentCheckoutEnabled } from "@/shared/utils/release-controls";
 import { logSecurityFailure } from "@/shared/utils/security-log";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -28,6 +30,7 @@ export async function POST(req: NextRequest) {
   const { id, action, body } = parsed.data;
   const commission = await authorizeCustomer(req, id);
   if (!commission) return NextResponse.json({ success: false, message: "Private request unavailable." }, { status: 403 });
+    if (body && blockedMessage(body)) return NextResponse.json({ success: false, message: "Please remove abusive language or threats before sending." }, { status: 422 });
   const admin = getSupabaseAdmin();
   const now = new Date().toISOString();
   const messageRequired = ["message", "request_clarification", "request_revision", "delivery_issue", "request_refund"].includes(action);
@@ -40,6 +43,7 @@ export async function POST(req: NextRequest) {
     if (parsed.data.quoteVersion !== commission.quote_version || !commission.expires_at || !Number.isFinite(new Date(commission.expires_at).getTime()) || new Date(commission.expires_at).getTime() <= Date.now() || commission.status !== "quote_sent" || !commission.price || !commission.quote_scope || !commission.quote_terms || commission.quote_version < 1) {
       return NextResponse.json({ success: false, message: "No current complete quote is available." }, { status: 409 });
     }
+    if (!isPaymentCheckoutEnabled()) return NextResponse.json({ success: false, message: "Online checkout is paused. You can still message the artist." }, { status: 409 });
     nextStatus = "approved";
     update.accepted_quote_version = commission.quote_version;
     const token = acceptedQuoteCheckoutToken(id, commission.quote_version);
